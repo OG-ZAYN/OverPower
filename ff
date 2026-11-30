@@ -1,0 +1,851 @@
+-- ========================================================================= --
+-- 🦋 PROJECT: ZAYN – VOID BUTTERFLY WINGS V2 (SCULPTED 3D TRIANGULATED)     --
+-- Fix: Smooth Spline Contour + 100% Flush 3D Triangle Membrane (Zero Boxes) --
+-- Palette: Abyss Black, Deep Violet, Royal Purple, Neon Violet, Pink, Cyan  --
+-- Animations: Spawn (2.8s) | Idle | Fly | Special Spread (3s) | Despawn     --
+-- ========================================================================= --
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer
+local UI_PARENT = (gethui and gethui()) or CoreGui
+
+-- Cleanup Old Test UI
+local oldGui = UI_PARENT:FindFirstChild("ZaynVoidButterflyUI")
+if oldGui then oldGui:Destroy() end
+
+-- ========================================================================= --
+-- [CONFIG] : VOID COSMIC COLOR PALETTE & DIMENSIONS
+-- ========================================================================= --
+local VoidButterflyConfig = {
+    Colors = {
+        AbyssBlack   = Color3.fromRGB(13, 7, 24),    -- 25% Outer borders & frame
+        DeepViolet   = Color3.fromRGB(47, 16, 88),   -- 45% Main membrane base
+        RoyalPurple  = Color3.fromRGB(103, 38, 177), -- 15% Internal patterns & inner membrane
+        NeonViolet   = Color3.fromRGB(165, 75, 255), -- 10% Major energy veins & edge glow
+        MagicalPink  = Color3.fromRGB(238, 105, 220),-- 4%  Circular markings & eye-spots
+        SoftCyan     = Color3.fromRGB(112, 205, 255) -- 1%  Tiny center highlights
+    },
+    Dimensions = {
+        RootOffsetY  = 0.35,
+        RootOffsetZ  = 0.62,
+        RootWidth    = 0.85,
+        RootHeight   = 1.25,
+        BorderThick  = 0.14
+    },
+    Timings = {
+        SpawnDuration   = 2.8,
+        SpreadDuration  = 3.0,
+        DespawnDuration = 2.5
+    }
+}
+
+-- ========================================================================= --
+-- [MODULE 1] : VoidButterflyGeometry (Spline Curves + 3D Triangulation)
+-- ========================================================================= --
+local VoidButterflyGeometry = {}
+
+function VoidButterflyGeometry.MakePart(parent, name, shape, size, color, mat, refl, trans)
+    local p = Instance.new("Part")
+    p.Name = name
+    p.Shape = shape or Enum.PartType.Block
+    p.Size = size
+    p.Color = color
+    p.Material = mat or Enum.Material.SmoothPlastic
+    p.Reflectance = refl or 0.1
+    p.Transparency = trans or 0
+    p.CanCollide = false
+    p.CanTouch = false
+    p.CanQuery = false
+    p.Massless = true
+    p.CastShadow = false
+    p.TopSurface = Enum.SurfaceType.Smooth
+    p.BottomSurface = Enum.SurfaceType.Smooth
+    p.Parent = parent
+    return p
+end
+
+function VoidButterflyGeometry.MakeWedge(parent, name, size, color, mat, refl, trans)
+    local w = Instance.new("WedgePart")
+    w.Name = name
+    w.Size = size
+    w.Color = color
+    w.Material = mat or Enum.Material.SmoothPlastic
+    w.Reflectance = refl or 0.1
+    w.Transparency = trans or 0
+    w.CanCollide = false
+    w.CanTouch = false
+    w.CanQuery = false
+    w.Massless = true
+    w.CastShadow = false
+    w.TopSurface = Enum.SurfaceType.Smooth
+    w.BottomSurface = Enum.SurfaceType.Smooth
+    w.Parent = parent
+    return w
+end
+
+function VoidButterflyGeometry.Weld(p0, p1, c0)
+    p1.CFrame = p0.CFrame * (c0 or CFrame.new())
+    local w = Instance.new("Weld")
+    w.Part0 = p0
+    w.Part1 = p1
+    w.C0 = c0 or CFrame.new()
+    w.Parent = p1
+    return w
+end
+
+-- Smooth Catmull-Rom Spline Generator for Organic Butterfly Curves
+function VoidButterflyGeometry.SampleSpline(controlPts, subdivisions)
+    local out = {}
+    local n = #controlPts
+    for i = 1, n - 1 do
+        local p0 = controlPts[math.max(1, i - 1)]
+        local p1 = controlPts[i]
+        local p2 = controlPts[i + 1]
+        local p3 = controlPts[math.min(n, i + 2)]
+
+        for s = 0, subdivisions - 1 do
+            local t = s / subdivisions
+            local t2 = t * t
+            local t3 = t2 * t
+            local pt = 0.5 * (
+                (2 * p1) +
+                (-p0 + p2) * t +
+                (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
+                (-p0 + 3 * p1 - 3 * p2 + p3) * t3
+            )
+            table.insert(out, pt)
+        end
+    end
+    table.insert(out, controlPts[n])
+    return out
+end
+
+-- Exact 3D Triangle Filler using 2 Right-Angled WedgeParts (Zero Gaps / Zero Overhang)
+function VoidButterflyGeometry.Draw3DTriangle(parent, rootPart, name, a, b, c, thickness, color, mat, trans)
+    local ab, ac, bc = b - a, c - a, c - b
+    local cross = ac:Cross(ab)
+    if cross.Magnitude < 0.001 then return end
+
+    local abd, acd, bcd = ab:Dot(ab), ac:Dot(ac), bc:Dot(bc)
+    if abd > acd and abd > bcd then
+        c, a = a, c
+    elseif acd > bcd and acd > abd then
+        a, b = b, a
+    end
+
+    ab, ac, bc = b - a, c - a, c - b
+    local right = ac:Cross(ab).Unit
+    local up = bc:Cross(right).Unit
+    local back = bc.Unit
+    local height = math.abs(ab:Dot(up))
+    if height < 0.01 then return end
+
+    local len1 = math.abs(ab:Dot(back))
+    if len1 > 0.01 then
+        local w1 = VoidButterflyGeometry.MakeWedge(
+            parent, name .. "_A", Vector3.new(thickness, height, len1),
+            color, mat or Enum.Material.Glass, 0.15, trans or 0.25
+        )
+        VoidButterflyGeometry.Weld(rootPart, w1, CFrame.fromMatrix((a + b) * 0.5, right, up, back))
+    end
+
+    local len2 = math.abs(ac:Dot(back))
+    if len2 > 0.01 then
+        local w2 = VoidButterflyGeometry.MakeWedge(
+            parent, name .. "_B", Vector3.new(thickness, height, len2),
+            color, mat or Enum.Material.Glass, 0.15, trans or 0.25
+        )
+        VoidButterflyGeometry.Weld(rootPart, w2, CFrame.fromMatrix((a + c) * 0.5, -right, up, -back))
+    end
+end
+
+-- Smooth Curved Tubular Frame / Vein with Rounded Joints
+function VoidButterflyGeometry.BuildCurvedTube(parent, rootPart, namePrefix, points, thickness, color, mat, trans, storeTable, addJoints)
+    for i = 1, #points - 1 do
+        local a = points[i]
+        local b = points[i + 1]
+        local dist = (b - a).Magnitude
+        if dist > 0.01 then
+            local mid = (a + b) * 0.5
+            local cf = CFrame.lookAt(mid, b) * CFrame.Angles(0, math.rad(90), 0)
+            local seg = VoidButterflyGeometry.MakePart(
+                parent, namePrefix .. "_" .. i, Enum.PartType.Cylinder,
+                Vector3.new(dist + thickness * 0.25, thickness, thickness),
+                color, mat or Enum.Material.Metal, 0.25, trans or 0
+            )
+            VoidButterflyGeometry.Weld(rootPart, seg, cf)
+            if storeTable then table.insert(storeTable, seg) end
+
+            if addJoints and i < #points - 1 then
+                local jnt = VoidButterflyGeometry.MakePart(
+                    parent, namePrefix .. "_J" .. i, Enum.PartType.Ball,
+                    Vector3.new(thickness, thickness, thickness),
+                    color, mat or Enum.Material.Metal, 0.25, trans or 0
+                )
+                VoidButterflyGeometry.Weld(rootPart, jnt, CFrame.new(b))
+            end
+        end
+    end
+end
+
+-- ========================================================================= --
+-- [MODULE 2] : VoidButterflyRig (R6 & R15 Upper Back Attachment + Motor6D)
+-- ========================================================================= --
+local VoidButterflyRig = {}
+
+function VoidButterflyRig.GetUpperBack(char)
+    if not char then return nil end
+    return char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
+end
+
+function VoidButterflyRig.CreateMotor(parent, name, p0, p1, c0, c1)
+    p1.CFrame = p0.CFrame * (c0 or CFrame.new())
+    local m = Instance.new("Motor6D")
+    m.Name = name
+    m.Part0 = p0
+    m.Part1 = p1
+    m.C0 = c0 or CFrame.new()
+    m.C1 = c1 or CFrame.new()
+    m.Parent = parent
+    return m
+end
+
+-- ========================================================================= --
+-- [MODULE 3] : VoidButterflyBuilder (4 Sculpted 3D Butterfly Wing Sections)
+-- ========================================================================= --
+local VoidButterflyBuilder = {}
+
+-- Builds Upper Wing (Smooth Butterfly Arc + Flush 2-Tone Triangulated Membrane)
+function VoidButterflyBuilder.BuildUpperWing(wingFolder, wingRoot, rigFolder, sideName, sign)
+    local Col = VoidButterflyConfig.Colors
+    local G = VoidButterflyGeometry
+
+    local fFrame    = Instance.new("Folder", wingFolder); fFrame.Name    = "OuterFrame"
+    local fMembrane = Instance.new("Folder", wingFolder); fMembrane.Name = "Membrane"
+    local fMainVein = Instance.new("Folder", wingFolder); fMainVein.Name = "MainVeins"
+    local fSecVein  = Instance.new("Folder", wingFolder); fSecVein.Name  = "SecondaryVeins"
+    local fPatterns = Instance.new("Folder", wingFolder); fPatterns.Name = "DecorativePatterns"
+
+    local pivot = G.MakePart(
+        fFrame, sideName .. "Pivot", Enum.PartType.Ball,
+        Vector3.new(0.42, 0.42, 0.34), Col.AbyssBlack, Enum.Material.Metal, 0.25, 0
+    )
+    local baseC0 = CFrame.new(sign * 0.42, 0.26, 0.08)
+    local motor = VoidButterflyRig.CreateMotor(rigFolder, sideName .. "Motor", wingRoot, pivot, baseC0, CFrame.new())
+
+    -- 1. Smooth Control Points for Broad, Organic Anime Butterfly Upper Wing
+    local rawCtrl = {
+        Vector3.new(0, 0.1, 0),
+        Vector3.new(sign * 1.6, 1.55, 0.14),
+        Vector3.new(sign * 3.8, 2.85, 0.28),
+        Vector3.new(sign * 6.2, 3.65, 0.42),
+        Vector3.new(sign * 7.65, 3.35, 0.48), -- Elegant curved upper tip
+        Vector3.new(sign * 7.45, 2.05, 0.44), -- Soft rounded outer margin
+        Vector3.new(sign * 6.45, 0.75, 0.36),
+        Vector3.new(sign * 4.85, -0.25, 0.24),
+        Vector3.new(sign * 2.55, -0.55, 0.12),
+        Vector3.new(0, -0.22, 0)
+    }
+    local smoothContour = G.SampleSpline(rawCtrl, 3) -- 28 smooth points!
+
+    -- A. CURVED OUTER WING FRAME (Abyss Black, Rounded Joints)
+    G.BuildCurvedTube(fFrame, pivot, "UpperFrame", smoothContour, VoidButterflyConfig.Dimensions.BorderThick, Col.AbyssBlack, Enum.Material.Metal, 0, nil, true)
+
+    -- B. 100% FLUSH 3D TRIANGULATED MEMBRANE (2-Tone Radial Gradient)
+    local hubCenter = Vector3.new(sign * 2.6, 1.0, 0.18)
+    for i = 1, #smoothContour - 1 do
+        local pA = smoothContour[i]
+        local pB = smoothContour[i + 1]
+        -- Mid-ring points (58% from hub to outer border) for inner Royal Purple -> outer Deep Violet transition
+        local mA = hubCenter:Lerp(pA, 0.58)
+        local mB = hubCenter:Lerp(pB, 0.58)
+
+        -- Inner Brighter Membrane Triangle (Royal Purple)
+        G.Draw3DTriangle(fMembrane, pivot, "UpMemIn_" .. i, hubCenter, mA, mB, 0.04, Col.RoyalPurple, Enum.Material.Glass, 0.28)
+
+        -- Outer Darker Membrane Quad (2 Triangles, Deep Violet)
+        G.Draw3DTriangle(fMembrane, pivot, "UpMemOut1_" .. i, mA, pA, pB, 0.04, Col.DeepViolet, Enum.Material.Glass, 0.22)
+        G.Draw3DTriangle(fMembrane, pivot, "UpMemOut2_" .. i, mA, pB, mB, 0.04, Col.DeepViolet, Enum.Material.Glass, 0.22)
+    end
+
+    -- C. CURVED ORGANIC INTERNAL VEINS (Raised slightly on both front & back of membrane)
+    local veinParts = {}
+    local veinTargets = { 7, 10, 13, 16, 19, 22 } -- Indices along smoothContour
+    for idx, tIdx in ipairs(veinTargets) do
+        local targetPt = smoothContour[tIdx]
+        local midPt1 = Vector3.new(0, 0, 0.03):Lerp(targetPt, 0.35) + Vector3.new(0, 0.22, 0.04)
+        local midPt2 = Vector3.new(0, 0, 0.03):Lerp(targetPt, 0.70) + Vector3.new(0, 0.12, 0.04)
+        local vPath = G.SampleSpline({ Vector3.new(0, 0, 0.03), midPt1, midPt2, targetPt }, 2)
+        local vCol = (idx <= 3) and Col.NeonViolet or Col.RoyalPurple
+        G.BuildCurvedTube(fMainVein, pivot, "UpMainVein_" .. idx, vPath, 0.075, vCol, Enum.Material.Neon, 0.12, veinParts, false)
+
+        -- Secondary Branching Vein
+        if idx <= 5 then
+            local nextPt = smoothContour[math.min(#smoothContour, tIdx + 2)]
+            local branchPath = { midPt2, midPt2:Lerp(nextPt, 0.88) }
+            G.BuildCurvedTube(fSecVein, pivot, "UpSecVein_" .. idx, branchPath, 0.042, Col.NeonViolet, Enum.Material.Neon, 0.22, veinParts, false)
+        end
+    end
+
+    -- D. LAYERED BUTTERFLY EYE-SPOTS (OCELLI) & CENTRAL OVAL
+    local patternParts = {}
+    local function addEyeSpot(pos, size, hasCyan)
+        local outer = G.MakePart(fPatterns, "OcellusOuter", Enum.PartType.Cylinder, Vector3.new(0.065, size, size), Col.AbyssBlack, Enum.Material.SmoothPlastic, 0.1, 0.05)
+        G.Weld(pivot, outer, CFrame.new(pos) * CFrame.Angles(0, math.rad(90), 0))
+        local ring = G.MakePart(fPatterns, "OcellusRing", Enum.PartType.Cylinder, Vector3.new(0.072, size * 0.78, size * 0.78), Col.NeonViolet, Enum.Material.Neon, 0, 0.1)
+        G.Weld(pivot, ring, CFrame.new(pos) * CFrame.Angles(0, math.rad(90), 0))
+        local pink = G.MakePart(fPatterns, "OcellusPink", Enum.PartType.Cylinder, Vector3.new(0.078, size * 0.46, size * 0.46), Col.MagicalPink, Enum.Material.Neon, 0, 0.05)
+        G.Weld(pivot, pink, CFrame.new(pos) * CFrame.Angles(0, math.rad(90), 0))
+        table.insert(patternParts, ring); table.insert(patternParts, pink)
+        if hasCyan then
+            local spark = G.MakePart(fPatterns, "OcellusCyan", Enum.PartType.Ball, Vector3.new(size * 0.22, size * 0.22, 0.095), Col.SoftCyan, Enum.Material.Neon, 0, 0)
+            G.Weld(pivot, spark, CFrame.new(pos))
+            table.insert(patternParts, spark)
+        end
+    end
+
+    -- Central Oval Marking
+    addEyeSpot(Vector3.new(sign * 3.5, 1.35, 0.24), 1.05, true)
+    -- Two Outer Butterfly Eye-Spots
+    addEyeSpot(Vector3.new(sign * 6.0, 2.70, 0.41), 0.92, false)
+    addEyeSpot(Vector3.new(sign * 5.6, 1.20, 0.34), 0.72, false)
+
+    -- Edge Attachments for Violet Edge Glow & Dust
+    local edgeAtts = {}
+    for _, ptIdx in ipairs({10, 13, 16, 19}) do
+        local aNode = G.MakePart(fFrame, "EdgeAttNode_" .. ptIdx, Enum.PartType.Ball, Vector3.new(0.1, 0.1, 0.1), Col.NeonViolet, Enum.Material.Neon, 0, 1)
+        G.Weld(pivot, aNode, CFrame.new(smoothContour[ptIdx]))
+        table.insert(edgeAtts, Instance.new("Attachment", aNode))
+    end
+
+    return {
+        Motor = motor,
+        BaseC0 = baseC0,
+        Pivot = pivot,
+        Veins = veinParts,
+        Patterns = patternParts,
+        EdgeAtts = edgeAtts
+    }
+end
+
+-- Builds Lower Wing (Smooth Rounded Silhouette + 2 Swallowtail Extensions + Flush Membrane)
+function VoidButterflyBuilder.BuildLowerWing(wingFolder, wingRoot, rigFolder, sideName, sign)
+    local Col = VoidButterflyConfig.Colors
+    local G = VoidButterflyGeometry
+
+    local fFrame    = Instance.new("Folder", wingFolder); fFrame.Name    = "OuterFrame"
+    local fMembrane = Instance.new("Folder", wingFolder); fMembrane.Name = "Membrane"
+    local fMainVein = Instance.new("Folder", wingFolder); fMainVein.Name = "MainVeins"
+    local fPatterns = Instance.new("Folder", wingFolder); fPatterns.Name = "DecorativePatterns"
+
+    local pivot = G.MakePart(
+        fFrame, sideName .. "Pivot", Enum.PartType.Ball,
+        Vector3.new(0.36, 0.36, 0.30), Col.AbyssBlack, Enum.Material.Metal, 0.25, 0
+    )
+    local baseC0 = CFrame.new(sign * 0.34, -0.32, 0.12)
+    local motor = VoidButterflyRig.CreateMotor(rigFolder, sideName .. "Motor", wingRoot, pivot, baseC0, CFrame.new())
+
+    -- 1. Smooth Control Points for Lower Butterfly Wing
+    local rawCtrl = {
+        Vector3.new(0, 0, 0),
+        Vector3.new(sign * 1.9, -0.25, 0.12),
+        Vector3.new(sign * 3.8, -0.85, 0.24),
+        Vector3.new(sign * 4.75, -1.95, 0.32),
+        Vector3.new(sign * 4.25, -3.15, 0.32),
+        Vector3.new(sign * 2.95, -3.65, 0.26),
+        Vector3.new(sign * 1.65, -3.10, 0.18),
+        Vector3.new(sign * 0.65, -1.90, 0.08),
+        Vector3.new(0, -0.55, 0)
+    }
+    local smoothContour = G.SampleSpline(rawCtrl, 3)
+
+    -- A. CURVED OUTER FRAME
+    G.BuildCurvedTube(fFrame, pivot, "LowerFrame", smoothContour, 0.125, Col.AbyssBlack, Enum.Material.Metal, 0, nil, true)
+
+    -- Two Graceful Curved Swallowtail Pointed Extensions
+    local tail1 = { smoothContour[13], smoothContour[13] + Vector3.new(sign * 0.45, -0.95, 0.08) }
+    local tail2 = { smoothContour[16], smoothContour[16] + Vector3.new(sign * 0.15, -1.05, 0.06) }
+    G.BuildCurvedTube(fFrame, pivot, "SwallowTail1", tail1, 0.09, Col.AbyssBlack, Enum.Material.Metal, 0)
+    G.BuildCurvedTube(fFrame, pivot, "SwallowTail2", tail2, 0.085, Col.AbyssBlack, Enum.Material.Metal, 0)
+
+    -- B. 100% FLUSH 3D TRIANGULATED LOWER MEMBRANE (Darker Abyss/Deep Violet)
+    local hubCenter = Vector3.new(sign * 1.85, -1.45, 0.14)
+    for i = 1, #smoothContour - 1 do
+        local pA = smoothContour[i]
+        local pB = smoothContour[i + 1]
+        local mA = hubCenter:Lerp(pA, 0.55)
+        local mB = hubCenter:Lerp(pB, 0.55)
+
+        G.Draw3DTriangle(fMembrane, pivot, "LowMemIn_" .. i, hubCenter, mA, mB, 0.04, Col.DeepViolet, Enum.Material.Glass, 0.25)
+        G.Draw3DTriangle(fMembrane, pivot, "LowMemOut1_" .. i, mA, pA, pB, 0.04, Col.AbyssBlack, Enum.Material.Glass, 0.24)
+        G.Draw3DTriangle(fMembrane, pivot, "LowMemOut2_" .. i, mA, pB, mB, 0.04, Col.AbyssBlack, Enum.Material.Glass, 0.24)
+    end
+
+    -- C. CURVED LOWER VEINS
+    local veinParts = {}
+    for idx, tIdx in ipairs({ 8, 11, 14, 17, 20 }) do
+        local targetPt = smoothContour[tIdx]
+        local midPt = Vector3.new(0, -0.15, 0.03):Lerp(targetPt, 0.5) + Vector3.new(0, -0.1, 0.04)
+        local vPath = G.SampleSpline({ Vector3.new(0, -0.15, 0.03), midPt, targetPt }, 2)
+        G.BuildCurvedTube(fMainVein, pivot, "LowVein_" .. idx, vPath, 0.06, Col.RoyalPurple, Enum.Material.Neon, 0.18, veinParts, false)
+    end
+
+    -- D. THREE CIRCULAR DECORATIVE MARKINGS
+    local patternParts = {}
+    local marks = {
+        { pos = Vector3.new(sign * 3.55, -1.85, 0.26), sz = 0.44 },
+        { pos = Vector3.new(sign * 2.95, -2.75, 0.24), sz = 0.40 },
+        { pos = Vector3.new(sign * 1.90, -2.55, 0.18), sz = 0.34 }
+    }
+    for idx, m in ipairs(marks) do
+        local ring = G.MakePart(fPatterns, "LowMarkRing_" .. idx, Enum.PartType.Cylinder, Vector3.new(0.065, m.sz, m.sz), Col.NeonViolet, Enum.Material.Neon, 0, 0.12)
+        G.Weld(pivot, ring, CFrame.new(m.pos) * CFrame.Angles(0, math.rad(90), 0))
+        local dot = G.MakePart(fPatterns, "LowMarkPink_" .. idx, Enum.PartType.Ball, Vector3.new(m.sz * 0.5, m.sz * 0.5, 0.085), Col.MagicalPink, Enum.Material.Neon, 0, 0.05)
+        G.Weld(pivot, dot, CFrame.new(m.pos))
+        table.insert(patternParts, ring); table.insert(patternParts, dot)
+    end
+
+    -- Lower Edge Attachments for Falling Butterfly Particles
+    local lowerAtts = {}
+    for _, ptIdx in ipairs({ 11, 14, 17 }) do
+        local aNode = G.MakePart(fFrame, "LowerEdgeAtt_" .. ptIdx, Enum.PartType.Ball, Vector3.new(0.1, 0.1, 0.1), Col.MagicalPink, Enum.Material.Neon, 0, 1)
+        G.Weld(pivot, aNode, CFrame.new(smoothContour[ptIdx]))
+        table.insert(lowerAtts, Instance.new("Attachment", aNode))
+    end
+
+    return {
+        Motor = motor,
+        BaseC0 = baseC0,
+        Pivot = pivot,
+        Veins = veinParts,
+        Patterns = patternParts,
+        LowerAtts = lowerAtts
+    }
+end
+
+-- ========================================================================= --
+-- [MODULE 4] : VoidButterflyEffects (Beams, Dust, Falling Butterflies, Lights)
+-- ========================================================================= --
+local VoidButterflyEffects = {}
+
+function VoidButterflyEffects.Build(model, wingRoot, lUp, lLow, rUp, rLow)
+    local Col = VoidButterflyConfig.Colors
+
+    local fLights = Instance.new("Folder", model); fLights.Name = "VioletLighting"
+    local fDust   = Instance.new("Folder", model); fDust.Name   = "MagicalParticles"
+    local fBfly   = Instance.new("Folder", model); fBfly.Name   = "ButterflyParticles"
+
+    local beams, dustEmitters, bflyEmitters, trails, lights = {}, {}, {}, {}, {}
+
+    -- A. Violet Edge Glow Beams
+    for idx, rig in ipairs({lUp, rUp}) do
+        for i = 1, #rig.EdgeAtts - 1 do
+            local b = Instance.new("Beam", fDust)
+            b.Name = (idx == 1 and "Left" or "Right") .. "_VioletEdge_" .. i
+            b.Attachment0 = rig.EdgeAtts[i]
+            b.Attachment1 = rig.EdgeAtts[i + 1]
+            b.Color = ColorSequence.new(Col.NeonViolet, Col.MagicalPink)
+            b.Width0 = 0.07; b.Width1 = 0.07
+            b.CurveSize0 = 0.25; b.CurveSize1 = -0.25
+            b.LightEmission = 1
+            b.Transparency = NumberSequence.new(0.25)
+            table.insert(beams, b)
+        end
+    end
+
+    -- B. Floating Magical Dust
+    for _, rig in ipairs({lUp, rUp}) do
+        for i = 1, #rig.EdgeAtts, 2 do
+            local pe = Instance.new("ParticleEmitter", rig.EdgeAtts[i])
+            pe.Name = "MagicalVoidDust"
+            pe.Texture = "rbxassetid://243660364"
+            pe.Color = ColorSequence.new(Col.NeonViolet, Col.MagicalPink)
+            pe.Size = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.12),
+                NumberSequenceKeypoint.new(1, 0)
+            })
+            pe.Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.2),
+                NumberSequenceKeypoint.new(1, 1)
+            })
+            pe.Rate = 4
+            pe.Speed = NumberRange.new(0.3, 0.9)
+            pe.Lifetime = NumberRange.new(1.4, 2.4)
+            pe.Acceleration = Vector3.new(0, 0.45, 0)
+            pe.SpreadAngle = Vector2.new(55, 55)
+            pe.LightEmission = 0.9
+            table.insert(dustEmitters, pe)
+        end
+    end
+
+    -- C. Falling Butterfly Particles
+    for _, rig in ipairs({lLow, rLow}) do
+        local pe = Instance.new("ParticleEmitter", rig.LowerAtts[2])
+        pe.Name = "FallingButterflyParticles"
+        pe.Texture = "rbxassetid://243660364"
+        pe.Color = ColorSequence.new(Col.MagicalPink, Col.NeonViolet)
+        pe.Size = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.18),
+            NumberSequenceKeypoint.new(0.6, 0.15),
+            NumberSequenceKeypoint.new(1, 0)
+        })
+        pe.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.15),
+            NumberSequenceKeypoint.new(1, 1)
+        })
+        pe.Rate = 2.5
+        pe.Speed = NumberRange.new(0.4, 1.0)
+        pe.Lifetime = NumberRange.new(1.8, 3.0)
+        pe.Acceleration = Vector3.new(0, -0.45, 0)
+        pe.RotSpeed = NumberRange.new(-45, 45)
+        pe.SpreadAngle = Vector2.new(45, 45)
+        pe.LightEmission = 1
+        table.insert(bflyEmitters, pe)
+    end
+
+    -- D. Void Trail
+    for idx, rig in ipairs({lUp, rUp}) do
+        if #rig.EdgeAtts >= 3 then
+            local tr = Instance.new("Trail", fDust)
+            tr.Name = (idx == 1 and "Left" or "Right") .. "_VoidTrail"
+            tr.Attachment0 = rig.EdgeAtts[1]
+            tr.Attachment1 = rig.EdgeAtts[3]
+            tr.Color = ColorSequence.new(Col.NeonViolet, Col.MagicalPink)
+            tr.Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.35),
+                NumberSequenceKeypoint.new(1, 1)
+            })
+            tr.Lifetime = 0.32
+            tr.LightEmission = 0.85
+            tr.Enabled = false
+            table.insert(trails, tr)
+        end
+    end
+
+    -- E. Soft Magical Lighting
+    local lLight = Instance.new("PointLight", lUp.Pivot)
+    lLight.Name = "LeftVioletLight"; lLight.Color = Col.NeonViolet; lLight.Range = 12; lLight.Brightness = 1.15
+    local rLight = Instance.new("PointLight", rUp.Pivot)
+    rLight.Name = "RightPurpleLight"; rLight.Color = Col.RoyalPurple; rLight.Range = 12; rLight.Brightness = 1.15
+    local pLight = Instance.new("PointLight", lLow.Pivot)
+    pLight.Name = "LowerPinkLight"; pLight.Color = Col.MagicalPink; pLight.Range = 8; pLight.Brightness = 0.7
+    local rootLight = Instance.new("PointLight", wingRoot)
+    rootLight.Name = "RootPurpleLight"; rootLight.Color = Col.RoyalPurple; rootLight.Range = 9; rootLight.Brightness = 0.85
+    lights = { lLight, rLight, pLight, rootLight }
+
+    return {
+        Beams = beams,
+        Dust = dustEmitters,
+        Butterflies = bflyEmitters,
+        Trails = trails,
+        Lights = lights
+    }
+end
+
+-- ========================================================================= --
+-- [MODULE 5 & 6] : VoidButterflyAnimation & VoidButterflyController
+-- ========================================================================= --
+local VoidButterflyController = {
+    Active = nil
+}
+
+function VoidButterflyController.Equip(char)
+    if VoidButterflyController.Active then
+        VoidButterflyController.Unequip(true)
+    end
+
+    local backLimb = VoidButterflyRig.GetUpperBack(char)
+    if not backLimb then return end
+
+    local model = Instance.new("Model", char)
+    model.Name = "VoidButterflyWings"
+
+    local wingRoot = VoidButterflyGeometry.MakePart(
+        model, "WingRoot", Enum.PartType.Block,
+        Vector3.new(VoidButterflyConfig.Dimensions.RootWidth, VoidButterflyConfig.Dimensions.RootHeight, 0.25),
+        VoidButterflyConfig.Colors.AbyssBlack, Enum.Material.Metal, 0.2, 1
+    )
+    VoidButterflyGeometry.Weld(
+        backLimb, wingRoot,
+        CFrame.new(0, VoidButterflyConfig.Dimensions.RootOffsetY, VoidButterflyConfig.Dimensions.RootOffsetZ)
+    )
+
+    local fLU  = Instance.new("Folder", model); fLU.Name  = "LeftUpperWing"
+    local fLL  = Instance.new("Folder", model); fLL.Name  = "LeftLowerWing"
+    local fRU  = Instance.new("Folder", model); fRU.Name  = "RightUpperWing"
+    local fRL  = Instance.new("Folder", model); fRL.Name  = "RightLowerWing"
+    local fRig = Instance.new("Folder", model); fRig.Name = "WingRig"
+
+    local lUp  = VoidButterflyBuilder.BuildUpperWing(fLU, wingRoot, fRig, "LeftUpperWing",  -1)
+    local lLow = VoidButterflyBuilder.BuildLowerWing(fLL, wingRoot, fRig, "LeftLowerWing",  -1)
+    local rUp  = VoidButterflyBuilder.BuildUpperWing(fRU, wingRoot, fRig, "RightUpperWing",  1)
+    local rLow = VoidButterflyBuilder.BuildLowerWing(fRL, wingRoot, fRig, "RightLowerWing",  1)
+
+    local fx = VoidButterflyEffects.Build(model, wingRoot, lUp, lLow, rUp, rLow)
+
+    local allVeins = {}
+    for _, rig in ipairs({lUp, lLow, rUp, rLow}) do
+        for _, v in ipairs(rig.Veins) do table.insert(allVeins, v) end
+    end
+
+    local state = {
+        Model = model,
+        WingRoot = wingRoot,
+        LUp = lUp, LLow = lLow, RUp = rUp, RLow = rLow,
+        FX = fx,
+        Veins = allVeins,
+        Mode = "Spawn",
+        Timer = 0,
+        ModeElapsed = 0,
+        WaveFired = false,
+        Conn = nil
+    }
+
+    for _, pe in ipairs(fx.Dust) do pe:Emit(8) end
+
+    state.Conn = RunService.RenderStepped:Connect(function(dt)
+        if not model or not model.Parent or not backLimb or not backLimb.Parent then
+            if state.Conn then state.Conn:Disconnect() end
+            return
+        end
+
+        state.Timer += dt
+        state.ModeElapsed += dt
+
+        local upYaw, lowYaw, upPitch = 16, 20, 0
+        local lightMult = 1.0
+        local trailOn = false
+
+        if state.Mode == "Spawn" then
+            local p = math.min(1, state.ModeElapsed / VoidButterflyConfig.Timings.SpawnDuration)
+            local upEase  = 1 - math.pow(1 - math.min(1, p * 1.25), 3)
+            local lowEase = 1 - math.pow(1 - math.max(0, (p - 0.25) / 0.75), 3)
+            upYaw  = 82 - upEase * 66
+            lowYaw = 84 - lowEase * 64
+            lightMult = 0.4 + p * 0.8
+            if p >= 1 then
+                state.Mode = "Idle"
+                state.ModeElapsed = 0
+                for _, pe in ipairs(fx.Butterflies) do pe:Emit(6) end
+            end
+
+        elseif state.Mode == "Idle" then
+            local sway = math.sin(state.Timer * 1.35)
+            local swayDelay = math.sin(state.Timer * 1.35 - 0.55)
+            upYaw  = 16 + sway * 5.0
+            lowYaw = 20 + swayDelay * 4.2
+            upPitch = sway * 1.8
+
+        elseif state.Mode == "Flying" then
+            local beat = math.sin(state.Timer * 3.6)
+            local beatDelay = math.sin(state.Timer * 3.6 - 0.65)
+            upYaw  = 24 + beat * 38
+            lowYaw = 26 + beatDelay * 32
+            upPitch = beat * 6
+            trailOn = true
+
+        elseif state.Mode == "SpecialSpread" then
+            local t = state.ModeElapsed
+            trailOn = true
+            if t < 0.85 then
+                local p = t / 0.85
+                upYaw  = 16 + p * 56
+                lowYaw = 20 + p * 52
+                lightMult = 1.0 + p * 1.1
+            elseif t < 1.80 then
+                local p = (t - 0.85) / 0.95
+                local snap = 1 - math.pow(1 - p, 4)
+                upYaw  = 72 - snap * 80
+                lowYaw = 72 - snap * 76
+                lightMult = 2.4 - p * 0.5
+
+                if not state.WaveFired then
+                    state.WaveFired = true
+                    for _, pe in ipairs(fx.Butterflies) do pe:Emit(16) end
+                    for _, pe in ipairs(fx.Dust) do pe:Emit(14) end
+
+                    local wave = VoidButterflyGeometry.MakePart(
+                        model, "VoidEnergyWave", Enum.PartType.Cylinder,
+                        Vector3.new(0.16, 2.2, 2.2),
+                        VoidButterflyConfig.Colors.NeonViolet, Enum.Material.Neon, 0, 0.2
+                    )
+                    VoidButterflyGeometry.Weld(wingRoot, wave, CFrame.new(0, 0, 0.55) * CFrame.Angles(0, math.rad(90), 0))
+                    local tw = TweenService:Create(wave, TweenInfo.new(1.0, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+                        Size = Vector3.new(0.10, 22, 22),
+                        Transparency = 1
+                    })
+                    tw:Play()
+                    tw.Completed:Connect(function() if wave and wave.Parent then wave:Destroy() end end)
+                end
+            elseif t < VoidButterflyConfig.Timings.SpreadDuration then
+                local p = (t - 1.80) / (VoidButterflyConfig.Timings.SpreadDuration - 1.80)
+                upYaw  = -8 + p * 24
+                lowYaw = -4 + p * 24
+                lightMult = 1.9 - p * 0.9
+            else
+                state.Mode = "Idle"
+                state.ModeElapsed = 0
+                state.WaveFired = false
+            end
+
+        elseif state.Mode == "Despawn" then
+            local p = math.min(1, state.ModeElapsed / VoidButterflyConfig.Timings.DespawnDuration)
+            upYaw  = 16 + p * 74
+            lowYaw = 20 + p * 70
+            lightMult = math.max(0, 1 - p)
+        end
+
+        state.LUp.Motor.C0  = state.LUp.BaseC0  * CFrame.Angles(math.rad(upPitch), math.rad(upYaw), 0)
+        state.RUp.Motor.C0  = state.RUp.BaseC0  * CFrame.Angles(math.rad(upPitch), math.rad(-upYaw), 0)
+        state.LLow.Motor.C0 = state.LLow.BaseC0 * CFrame.Angles(math.rad(upPitch * 0.6), math.rad(lowYaw), 0)
+        state.RLow.Motor.C0 = state.RLow.BaseC0 * CFrame.Angles(math.rad(upPitch * 0.6), math.rad(-lowYaw), 0)
+
+        local veinPulse = 0.14 + (math.sin(state.Timer * 2.8) * 0.5 + 0.5) * 0.28
+        for _, v in ipairs(state.Veins) do
+            if state.Mode ~= "Despawn" then
+                v.Transparency = (state.Mode == "SpecialSpread") and 0.02 or veinPulse
+            end
+        end
+
+        for _, tr in ipairs(fx.Trails) do tr.Enabled = trailOn end
+        if fx.Lights[1] then fx.Lights[1].Brightness = 1.15 * lightMult end
+        if fx.Lights[2] then fx.Lights[2].Brightness = 1.15 * lightMult end
+        if fx.Lights[3] then fx.Lights[3].Brightness = 0.70 * lightMult end
+        if fx.Lights[4] then fx.Lights[4].Brightness = 0.85 * lightMult end
+    end)
+
+    VoidButterflyController.Active = state
+end
+
+function VoidButterflyController.SetMode(newMode)
+    if not VoidButterflyController.Active then return end
+    VoidButterflyController.Active.Mode = newMode
+    VoidButterflyController.Active.ModeElapsed = 0
+    VoidButterflyController.Active.WaveFired = false
+end
+
+function VoidButterflyController.Unequip(instant)
+    local st = VoidButterflyController.Active
+    if not st then return end
+    VoidButterflyController.Active = nil
+
+    if instant or not st.Model or not st.Model.Parent then
+        if st.Conn then st.Conn:Disconnect() end
+        if st.Model then st.Model:Destroy() end
+        return
+    end
+
+    st.Mode = "Despawn"
+    st.ModeElapsed = 0
+    for _, pe in ipairs(st.FX.Butterflies) do pe:Emit(12); pe.Enabled = false end
+    for _, pe in ipairs(st.FX.Dust) do pe.Enabled = false end
+    for _, b in ipairs(st.FX.Beams) do b.Enabled = false end
+
+    for _, desc in ipairs(st.Model:GetDescendants()) do
+        if desc:IsA("BasePart") then
+            TweenService:Create(desc, TweenInfo.new(2.0, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }):Play()
+        end
+    end
+
+    task.delay(2.2, function()
+        if st.Conn then st.Conn:Disconnect() end
+        if st.Model and st.Model.Parent then st.Model:Destroy() end
+    end)
+end
+
+-- ========================================================================= --
+-- [COMPACT OBSIDIAN & VOID VIOLET TEST BAR]
+-- ========================================================================= --
+local sg = Instance.new("ScreenGui", UI_PARENT)
+sg.Name = "ZaynVoidButterflyUI"
+sg.ResetOnSpawn = false
+
+local bar = Instance.new("Frame", sg)
+bar.Size = UDim2.new(0, 354, 0, 78)
+bar.Position = UDim2.new(0.5, -177, 0.04, 0)
+bar.BackgroundColor3 = Color3.fromRGB(13, 7, 24)
+bar.BackgroundTransparency = 0.06
+Instance.new("UICorner", bar).CornerRadius = UDim.new(0, 14)
+local stroke = Instance.new("UIStroke", bar)
+stroke.Color = VoidButterflyConfig.Colors.NeonViolet
+stroke.Thickness = 1.5
+
+local title = Instance.new("TextLabel", bar)
+title.Size = UDim2.new(1, -30, 0, 26)
+title.Position = UDim2.new(0, 12, 0, 2)
+title.BackgroundTransparency = 1
+title.Text = "🦋 ZAYN • VOID BUTTERFLY WINGS V2"
+title.Font = Enum.Font.GothamBlack
+title.TextSize = 10
+title.TextColor3 = VoidButterflyConfig.Colors.MagicalPink
+title.TextXAlignment = Enum.TextXAlignment.Left
+
+local closeBtn = Instance.new("TextButton", bar)
+closeBtn.Size = UDim2.new(0, 24, 0, 24)
+closeBtn.Position = UDim2.new(1, -28, 0, 3)
+closeBtn.BackgroundTransparency = 1
+closeBtn.Text = "✕"
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 12
+closeBtn.TextColor3 = Color3.fromRGB(215, 200, 235)
+closeBtn.MouseButton1Click:Connect(function()
+    VoidButterflyController.Unequip(true)
+    sg:Destroy()
+end)
+
+local dragging, dragStart, startPos = false, nil, nil
+title.InputBegan:Connect(function(ip)
+    if ip.UserInputType == Enum.UserInputType.MouseButton1 or ip.UserInputType == Enum.UserInputType.Touch then
+        dragging = true; dragStart = ip.Position; startPos = bar.Position
+    end
+end)
+UserInputService.InputChanged:Connect(function(ip)
+    if dragging and (ip.UserInputType == Enum.UserInputType.MouseMovement or ip.UserInputType == Enum.UserInputType.Touch) then
+        local d = ip.Position - dragStart
+        bar.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+    end
+end)
+UserInputService.InputEnded:Connect(function(ip)
+    if ip.UserInputType == Enum.UserInputType.MouseButton1 or ip.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
+
+local function addBtn(x, w, text, bgCol, txtCol, fn)
+    local b = Instance.new("TextButton", bar)
+    b.Size = UDim2.new(0, w, 0, 32)
+    b.Position = UDim2.new(0, x, 0, 36)
+    b.BackgroundColor3 = bgCol
+    b.Text = text
+    b.Font = Enum.Font.GothamBlack
+    b.TextSize = 9
+    b.TextColor3 = txtCol
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+    b.MouseButton1Click:Connect(fn)
+end
+
+addBtn(10,  62, "SPAWN",   VoidButterflyConfig.Colors.RoyalPurple, Color3.fromRGB(255, 255, 255), function()
+    if LocalPlayer.Character then VoidButterflyController.Equip(LocalPlayer.Character) end
+end)
+addBtn(77,  58, "IDLE",    VoidButterflyConfig.Colors.DeepViolet,  Color3.fromRGB(235, 225, 255), function()
+    VoidButterflyController.SetMode("Idle")
+end)
+addBtn(140, 58, "FLY",     Color3.fromRGB(78, 28, 138),            Color3.fromRGB(245, 230, 255), function()
+    VoidButterflyController.SetMode("Flying")
+end)
+addBtn(203, 72, "SPREAD",  VoidButterflyConfig.Colors.NeonViolet,  Color3.fromRGB(255, 255, 255), function()
+    VoidButterflyController.SetMode("SpecialSpread")
+end)
+addBtn(280, 64, "DESPAWN", Color3.fromRGB(38, 16, 54),             VoidButterflyConfig.Colors.MagicalPink, function()
+    VoidButterflyController.Unequip(false)
+end)
+
+-- Auto-Equip on Execute
+if LocalPlayer.Character then
+    VoidButterflyController.Equip(LocalPlayer.Character)
+end
