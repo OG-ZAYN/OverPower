@@ -1,0 +1,361 @@
+-- ========================================================================= --
+--  ZAYN SOCIAL V102 — FULL CONNECTION & CHAT DIAGNOSTIC TEST SCRIPT
+--  Run this on any PC / Mobile / Tablet executor to see the exact error
+-- ========================================================================= --
+
+local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
+local UserInputService = game:GetService("UserInputService")
+
+local lp = Players.LocalPlayer
+if not lp then
+	repeat task.wait(0.1); lp = Players.LocalPlayer until lp
+end
+
+local FIREBASE_URL = "https://maybe-c8f31-ugswub-swnnkwn-wj-default-rtdb.asia-southeast1.firebasedatabase.app"
+local GLOBAL_SALT  = "ZAYN_GLOBAL_HYPER_SCALE_CIPHER_V1008_"
+local SERVER_SALT  = "MATRIX_QUANTUM_CORE_CIPHER_SHIELD_V59_"
+
+local ENV = (type(getgenv) == "function" and pcall(getgenv) and getgenv()) or _G
+local reqFn = request or http_request or Request or HttpRequest
+	or (type(syn) == "table" and syn.request)
+	or (type(http) == "table" and http.request)
+	or (type(fluxus) == "table" and fluxus.request)
+	or (type(krnl) == "table" and krnl.request)
+	or (type(ENV) == "table" and (ENV.request or ENV.http_request))
+
+local copyFn = setclipboard or toclipboard or (type(syn) == "table" and syn.write_clipboard)
+local execName = "Unknown"
+if type(identifyexecutor) == "function" then
+	pcall(function() execName = tostring(identifyexecutor()) end)
+elseif type(getexecutorname) == "function" then
+	pcall(function() execName = tostring(getexecutorname()) end)
+end
+
+local function safeSub(str, maxBytes)
+	local s = tostring(str or ""):gsub("[%z\1-\8\11\12\14-\31]", "")
+	if #s <= maxBytes then return s end
+	local cut = s:sub(1, maxBytes)
+	if type(utf8) == "table" and type(utf8.len) == "function" then
+		while #cut > 0 do
+			local ok, len = pcall(utf8.len, cut)
+			if ok and len ~= nil then return cut end
+			cut = cut:sub(1, #cut - 1)
+		end
+	end
+	return cut
+end
+
+local B64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local function b64Encode(str)
+	return (str:gsub(".", function(c)
+		local r, b = "", c:byte()
+		for idx = 8, 1, -1 do r = r .. (b % 2^idx - b % 2^(idx - 1) > 0 and "1" or "0") end
+		return r
+	end) .. "0000"):gsub("%d%d%d?%d?%d?%d?", function(bits)
+		if #bits < 6 then return "" end
+		local val = 0
+		for idx = 1, 6 do val = val + (bits:sub(idx, idx) == "1" and 2^(6 - idx) or 0) end
+		return B64_CHARS:sub(val + 1, val + 1)
+	end) .. ({ "", "==", "=" })[#str % 3 + 1]
+end
+
+local function hashStr(str)
+	local h1, h2, s = 5381, 2166136261, tostring(str or "")
+	for idx = 1, #s do
+		local b = string.byte(s, idx)
+		h1 = bit32.band(h1 * 33 + b, 0xFFFFFFFF)
+		local x = bit32.bxor(h2, b)
+		h2 = bit32.band(x * 131 + bit32.rshift(x, 7), 0xFFFFFFFF)
+	end
+	return string.format("%08x%08x", h1, h2)
+end
+
+local function encryptPayload(key, plain)
+	local out, kLen = {}, #key
+	for idx = 1, #plain do
+		out[idx] = string.char(bit32.bxor(string.byte(plain, idx), string.byte(key, (idx - 1) % kLen + 1)))
+	end
+	local enc = b64Encode(table.concat(out))
+	local sig = hashStr(key .. "::V100_SIGN::" .. enc .. "::" .. key)
+	return enc, sig
+end
+
+local function normRes(r)
+	if type(r) ~= "table" then return nil end
+	local code = tonumber(r.StatusCode or r.Status or r.status_code or r.status) or 0
+	local body = tostring(r.Body or r.body or r.Data or r.data or "")
+	local hdrs = (type(r.Headers) == "table" and r.Headers) or (type(r.headers) == "table" and r.headers) or {}
+	return { Code = code, Body = body, Headers = hdrs }
+end
+
+local function testWrite(url, jsonBody)
+	if type(reqFn) ~= "function" then
+		return false, "NO_REQUEST_FN", "Direct"
+	end
+	local ok1, r1 = pcall(reqFn, {
+		Url = url,
+		Method = "PUT",
+		Headers = { ["Content-Type"] = "application/json" },
+		Body = jsonBody,
+	})
+	local n1 = ok1 and normRes(r1) or nil
+	if n1 and n1.Code >= 200 and n1.Code < 300 then
+		return true, "HTTP " .. tostring(n1.Code), "Direct PUT"
+	end
+
+	-- Try POST + X-HTTP-Method-Override fallback
+	local ok2, r2 = pcall(reqFn, {
+		Url = url,
+		Method = "POST",
+		Headers = {
+			["Content-Type"] = "application/json",
+			["X-HTTP-Method-Override"] = "PUT",
+		},
+		Body = jsonBody,
+	})
+	local n2 = ok2 and normRes(r2) or nil
+	if n2 and n2.Code >= 200 and n2.Code < 300 then
+		return true, "HTTP " .. tostring(n2.Code), "POST-Override"
+	end
+
+	local errDetail = ""
+	if n1 then
+		errDetail = "PUT=" .. tostring(n1.Code) .. " (" .. n1.Body:sub(1, 55) .. ")"
+	else
+		errDetail = "PUT_ERR=" .. tostring(r1):sub(1, 45)
+	end
+	if n2 then
+		errDetail = errDetail .. " | OV=" .. tostring(n2.Code) .. " (" .. n2.Body:sub(1, 45) .. ")"
+	end
+	return false, errDetail, "Failed"
+end
+
+local function deleteQuiet(url)
+	if type(reqFn) ~= "function" then return end
+	pcall(reqFn, { Url = url, Method = "DELETE", Headers = {} })
+end
+
+-- Build UI
+local uiRoot = (type(gethui) == "function" and pcall(gethui) and gethui()) or game:GetService("CoreGui")
+local old = uiRoot:FindFirstChild("ZaynDiagUI")
+if old then old:Destroy() end
+
+local sg = Instance.new("ScreenGui", uiRoot)
+sg.Name = "ZaynDiagUI"
+sg.ResetOnSpawn = false
+sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+local frame = Instance.new("Frame", sg)
+frame.Size = UDim2.new(0, 360, 0, 310)
+frame.Position = UDim2.new(0.5, -180, 0.5, -155)
+frame.BackgroundColor3 = Color3.fromRGB(12, 12, 22)
+frame.BorderSizePixel = 0
+frame.Active = true
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 12)
+local st = Instance.new("UIStroke", frame)
+st.Color = Color3.fromRGB(56, 232, 255)
+st.Thickness = 1.5
+
+local hdr = Instance.new("TextLabel", frame)
+hdr.Size = UDim2.new(1, -20, 0, 28)
+hdr.Position = UDim2.new(0, 10, 0, 4)
+hdr.BackgroundTransparency = 1
+hdr.Font = Enum.Font.GothamBlack
+hdr.TextSize = 11
+hdr.TextColor3 = Color3.fromRGB(56, 232, 255)
+hdr.TextXAlignment = Enum.TextXAlignment.Left
+hdr.Text = "ZAYN V102 — CONNECTION DIAGNOSTIC"
+hdr.Active = true
+
+-- Drag support
+local dragging, dStart, sPos = false, nil, nil
+hdr.InputBegan:Connect(function(ip)
+	if ip.UserInputType == Enum.UserInputType.MouseButton1 or ip.UserInputType == Enum.UserInputType.Touch then
+		dragging = true; dStart = ip.Position; sPos = frame.Position
+	end
+end)
+UserInputService.InputChanged:Connect(function(ip)
+	if dragging and (ip.UserInputType == Enum.UserInputType.MouseMovement or ip.UserInputType == Enum.UserInputType.Touch) then
+		local d = ip.Position - dStart
+		frame.Position = UDim2.new(sPos.X.Scale, sPos.X.Offset + d.X, sPos.Y.Scale, sPos.Y.Offset + d.Y)
+	end
+end)
+UserInputService.InputEnded:Connect(function(ip)
+	if ip.UserInputType == Enum.UserInputType.MouseButton1 or ip.UserInputType == Enum.UserInputType.Touch then
+		dragging = false
+	end
+end)
+
+local scroll = Instance.new("ScrollingFrame", frame)
+scroll.Size = UDim2.new(1, -16, 1, -76)
+scroll.Position = UDim2.new(0, 8, 0, 34)
+scroll.BackgroundColor3 = Color3.fromRGB(18, 18, 30)
+scroll.BorderSizePixel = 0
+scroll.ScrollBarThickness = 3
+scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+Instance.new("UICorner", scroll).CornerRadius = UDim.new(0, 8)
+
+local logLbl = Instance.new("TextLabel", scroll)
+logLbl.Size = UDim2.new(1, -12, 0, 0)
+logLbl.Position = UDim2.new(0, 6, 0, 6)
+logLbl.AutomaticSize = Enum.AutomaticSize.Y
+logLbl.BackgroundTransparency = 1
+logLbl.Font = Enum.Font.Code
+logLbl.TextSize = 11
+logLbl.TextColor3 = Color3.fromRGB(240, 244, 255)
+logLbl.TextXAlignment = Enum.TextXAlignment.Left
+logLbl.TextYAlignment = Enum.TextYAlignment.Top
+logLbl.TextWrapped = true
+logLbl.Text = "Running diagnostics, please wait..."
+
+local fullReportText = ""
+
+local function runDiagnostics()
+	local lines = {}
+	local function add(s)
+		table.insert(lines, s)
+		fullReportText = table.concat(lines, "\n")
+		if logLbl and logLbl.Parent then logLbl.Text = fullReportText end
+	end
+
+	local uidStr = tostring(lp.UserId)
+	local rawJob = tostring(game.JobId or "")
+	local cleanJob = (rawJob ~= "" and rawJob or ("PLACE_" .. tostring(game.PlaceId))):gsub("[^%w_]", "")
+	local srvTime = 0
+	pcall(function() srvTime = math.floor(workspace:GetServerTimeNow()) end)
+	local localTime = os.time()
+	local bestTime = (srvTime > 1700000000) and srvTime or localTime
+
+	add("=== ZAYN V102 DIAGNOSTIC REPORT ===")
+	add("Executor: " .. execName)
+	add("User: @" .. lp.Name .. " (UID: " .. uidStr .. ")")
+	add("Display: " .. safeSub(lp.DisplayName, 32))
+	add("request() fn: " .. tostring(type(reqFn) == "function") .. " | bit32: " .. tostring(type(bit32) == "table"))
+	add("Local os.time: " .. tostring(localTime) .. " | ServerTime: " .. tostring(srvTime))
+	add("Clock Diff: " .. tostring(srvTime > 0 and (srvTime - localTime) or "N/A") .. "s")
+	add("-----------------------------------")
+
+	-- TEST 1: game:HttpGet Read
+	local okHG, bodyHG = pcall(function()
+		return game:HttpGet(FIREBASE_URL .. "/ZAYN_V100_PRESENCE.json")
+	end)
+	add("[1] HttpGet Read: " .. (okHG and ("OK (" .. #tostring(bodyHG) .. " bytes)") or ("FAIL -> " .. tostring(bodyHG):sub(1, 50))))
+
+	-- TEST 2: request() GET Read
+	if type(reqFn) == "function" then
+		local okRG, resRG = pcall(reqFn, {
+			Url = FIREBASE_URL .. "/ZAYN_V100_STORE_CONFIG.json",
+			Method = "GET",
+			Headers = {},
+		})
+		local nRG = okRG and normRes(resRG) or nil
+		if nRG then
+			add("[2] request() GET: HTTP " .. tostring(nRG.Code) .. " (" .. #nRG.Body .. "B) | Date=" .. tostring(nRG.Headers["date"] or nRG.Headers["Date"] or "nil"))
+		else
+			add("[2] request() GET: FAIL -> " .. tostring(resRG):sub(1, 55))
+		end
+	else
+		add("[2] request() GET: SKIPPED (No request fn)")
+	end
+
+	-- TEST 3: Presence Write
+	local presBody = HttpService:JSONEncode({
+		uid = uidStr,
+		username = safeSub(lp.Name, 32),
+		displayName = safeSub(lp.DisplayName, 32),
+		online = true,
+		lastSeen = bestTime,
+		jobId = safeSub(cleanJob, 80),
+		rawJobId = safeSub(rawJob, 80),
+		placeId = tonumber(game.PlaceId) or 0,
+		gameName = "DiagCheck",
+	})
+	local okPres, presMsg, presMethod = testWrite(FIREBASE_URL .. "/ZAYN_V100_PRESENCE/" .. uidStr .. ".json", presBody)
+	add("[3] Presence Write: " .. (okPres and ("PASS (" .. presMsg .. " via " .. presMethod .. ")") or ("FAIL -> " .. presMsg)))
+
+	-- TEST 4: Global Chat Write + Cleanup
+	local gEnc, gSig = encryptPayload(GLOBAL_SALT, "DIAG_PING")
+	local gBody = HttpService:JSONEncode({
+		u = lp.UserId,
+		s = safeSub(lp.Name, 32),
+		m = gEnc,
+		sign = gSig,
+		t = bestTime,
+	})
+	local gUrl = FIREBASE_URL .. "/ZAYN_V100_GLOBAL_CHAT_ROOM/DIAG_" .. uidStr .. ".json"
+	local okGlb, glbMsg, glbMethod = testWrite(gUrl, gBody)
+	add("[4] Global Chat Write: " .. (okGlb and ("PASS (" .. glbMsg .. " via " .. glbMethod .. ")") or ("FAIL -> " .. glbMsg)))
+	if okGlb then deleteQuiet(gUrl) end
+
+	-- TEST 5: Server Chat Write + Cleanup
+	local sEnc, sSig = encryptPayload(SERVER_SALT .. cleanJob, "DIAG_SRV")
+	local sBody = HttpService:JSONEncode({
+		u = lp.UserId,
+		s = safeSub(lp.Name, 32),
+		m = sEnc,
+		sign = sSig,
+		t = bestTime,
+	})
+	local sUrl = FIREBASE_URL .. "/LOGISTICS_PIPELINE_CENTRAL_SRV/" .. cleanJob .. "/DIAG_" .. uidStr .. ".json"
+	local okSrv, srvMsg, srvMethod = testWrite(sUrl, sBody)
+	add("[5] Server Chat Write: " .. (okSrv and ("PASS (" .. srvMsg .. " via " .. srvMethod .. ")") or ("FAIL -> " .. srvMsg)))
+	if okSrv then deleteQuiet(sUrl) end
+
+	add("===================================")
+	if okPres and okGlb and okSrv then
+		add("RESULT: CLOUD 100% WORKING! If still not seeing others, check GitHub URL/version.")
+	else
+		add("RESULT: ERROR FOUND ABOVE! Tap COPY REPORT and send it.")
+	end
+end
+
+local btnRow = Instance.new("Frame", frame)
+btnRow.Size = UDim2.new(1, -16, 0, 30)
+btnRow.Position = UDim2.new(0, 8, 1, -36)
+btnRow.BackgroundTransparency = 1
+
+local copyBtn = Instance.new("TextButton", btnRow)
+copyBtn.Size = UDim2.new(0.46, -2, 1, 0)
+copyBtn.BackgroundColor3 = Color3.fromRGB(16, 185, 129)
+copyBtn.Font = Enum.Font.GothamBlack
+copyBtn.TextSize = 10
+copyBtn.TextColor3 = Color3.fromRGB(10, 20, 16)
+copyBtn.Text = "COPY REPORT"
+Instance.new("UICorner", copyBtn).CornerRadius = UDim.new(0, 8)
+copyBtn.MouseButton1Click:Connect(function()
+	if copyFn then
+		pcall(copyFn, fullReportText)
+		copyBtn.Text = "COPIED!"
+		task.delay(1.5, function() if copyBtn and copyBtn.Parent then copyBtn.Text = "COPY REPORT" end end)
+	else
+		copyBtn.Text = "NO CLIPBOARD"
+	end
+end)
+
+local retestBtn = Instance.new("TextButton", btnRow)
+retestBtn.Size = UDim2.new(0.28, -2, 1, 0)
+retestBtn.Position = UDim2.new(0.48, 0, 0, 0)
+retestBtn.BackgroundColor3 = Color3.fromRGB(108, 92, 255)
+retestBtn.Font = Enum.Font.GothamBlack
+retestBtn.TextSize = 10
+retestBtn.TextColor3 = Color3.new(1, 1, 1)
+retestBtn.Text = "RETEST"
+Instance.new("UICorner", retestBtn).CornerRadius = UDim.new(0, 8)
+retestBtn.MouseButton1Click:Connect(function()
+	task.spawn(runDiagnostics)
+end)
+
+local closeBtn = Instance.new("TextButton", btnRow)
+closeBtn.Size = UDim2.new(0.22, 0, 1, 0)
+closeBtn.Position = UDim2.new(0.78, 0, 0, 0)
+closeBtn.BackgroundColor3 = Color3.fromRGB(220, 50, 70)
+closeBtn.Font = Enum.Font.GothamBlack
+closeBtn.TextSize = 10
+closeBtn.TextColor3 = Color3.new(1, 1, 1)
+closeBtn.Text = "CLOSE"
+Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 8)
+closeBtn.MouseButton1Click:Connect(function() sg:Destroy() end)
+
+task.spawn(runDiagnostics)
