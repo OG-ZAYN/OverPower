@@ -1,0 +1,874 @@
+-- ========================================================================= --
+-- 🦊 PROJECT: ZAYN – NINE-TAILED FOX SPIRIT (ETERNAL CELESTIAL KITSUNE)     --
+-- Edition: Purple + Cyan | 9 Independent Fluffy Curved Tails (3 Levels)     --
+-- Rigging: Motor6D (Spine, Head, Ears, Jaw, Legs, 9x Multi-Seg Tails)       --
+-- Animations: Summon | Idle | Flourish | Roar | Orbit | Flight | Dismiss    --
+-- ========================================================================= --
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer
+local UI_PARENT = (gethui and gethui()) or CoreGui
+
+-- Cleanup Old Test UI
+local oldGui = UI_PARENT:FindFirstChild("ZaynKitsuneUI")
+if oldGui then oldGui:Destroy() end
+
+-- ========================================================================= --
+-- [MODULE 1] : DragonFoxConfig (Exact Hex Palette, Proportions & Timings)
+-- ========================================================================= --
+local DragonFoxConfig = {
+    Colors = {
+        MidnightBlack   = Color3.fromRGB(9, 11, 32),    -- #090B20 (Tail roots & base)
+        DeepPurple      = Color3.fromRGB(53, 20, 95),   -- #35145F (Primary body & outer ears)
+        RoyalViolet     = Color3.fromRGB(116, 53, 201), -- #7435C9 (Mid tails & outer eyes)
+        MysticViolet    = Color3.fromRGB(138, 66, 214), -- #8A42D6 (Inner ears)
+        OuterHighlight  = Color3.fromRGB(166, 107, 255),-- #A66BFF (Outer fur highlights)
+        SoftLavender    = Color3.fromRGB(183, 139, 255),-- #B78BFF (Fur edges)
+        ElectricCyan    = Color3.fromRGB(56, 232, 255), -- #38E8FF (Eyes, markings, tail tips)
+        IceBlue         = Color3.fromRGB(184, 247, 255),-- #B8F7FF (Eye inner glow)
+        IceWhite        = Color3.fromRGB(221, 251, 255),-- #DDFBFF (Core spark)
+        PupilBlack      = Color3.fromRGB(8, 11, 27)     -- #080B1B (Eye pupil & nose)
+    },
+    FollowOffset = {
+        R15 = CFrame.new(1.35, 2.35, 2.85), -- Head peeks above right shoulder, body behind upper torso
+        R6  = CFrame.new(1.35, 2.55, 2.85)
+    },
+    Timings = {
+        SummonDuration   = 2.8,
+        FlourishDuration = 2.6,
+        RoarDuration     = 1.9,
+        OrbitDuration    = 3.6,
+        DismissDuration  = 1.8
+    }
+}
+
+-- ========================================================================= --
+-- [MODULE 2] : FoxGeometry (3D Helpers, R6/R15 Detection, Motor6D)
+-- ========================================================================= --
+local FoxGeometry = {}
+
+function FoxGeometry.GetBackReference(char)
+    if not char then return nil, "R15" end
+    local uTorso = char:FindFirstChild("UpperTorso")
+    if uTorso then
+        return char:FindFirstChild("HumanoidRootPart") or uTorso, "R15"
+    end
+    local torso = char:FindFirstChild("Torso")
+    if torso then
+        return char:FindFirstChild("HumanoidRootPart") or torso, "R6"
+    end
+    return char:FindFirstChild("HumanoidRootPart"), "R15"
+end
+
+function FoxGeometry.MakePart(parent, name, shape, size, color, mat, refl, trans)
+    local p = Instance.new("Part")
+    p.Name = name
+    p.Shape = shape or Enum.PartType.Block
+    p.Size = size
+    p.Color = color
+    p.Material = mat or Enum.Material.SmoothPlastic
+    p.Reflectance = refl or 0.08
+    p.Transparency = trans or 0
+    p.CanCollide = false
+    p.CanTouch = false
+    p.CanQuery = false
+    p.Massless = true
+    p.CastShadow = false
+    p.TopSurface = Enum.SurfaceType.Smooth
+    p.BottomSurface = Enum.SurfaceType.Smooth
+    p.Parent = parent
+    return p
+end
+
+function FoxGeometry.MakeWedge(parent, name, size, color, mat, refl, trans)
+    local w = Instance.new("WedgePart")
+    w.Name = name
+    w.Size = size
+    w.Color = color
+    w.Material = mat or Enum.Material.SmoothPlastic
+    w.Reflectance = refl or 0.08
+    w.Transparency = trans or 0
+    w.CanCollide = false
+    w.CanTouch = false
+    w.CanQuery = false
+    w.Massless = true
+    w.CastShadow = false
+    w.TopSurface = Enum.SurfaceType.Smooth
+    w.BottomSurface = Enum.SurfaceType.Smooth
+    w.Parent = parent
+    return w
+end
+
+function FoxGeometry.Weld(p0, p1, c0)
+    p1.CFrame = p0.CFrame * (c0 or CFrame.new())
+    local w = Instance.new("Weld")
+    w.Part0 = p0
+    w.Part1 = p1
+    w.C0 = c0 or CFrame.new()
+    w.Parent = p1
+    return w
+end
+
+function FoxGeometry.CreateMotor(parent, name, p0, p1, c0, c1)
+    p1.CFrame = p0.CFrame * (c0 or CFrame.new())
+    local m = Instance.new("Motor6D")
+    m.Name = name
+    m.Part0 = p0
+    m.Part1 = p1
+    m.C0 = c0 or CFrame.new()
+    m.C1 = c1 or CFrame.new()
+    m.Parent = parent
+    return m
+end
+
+-- ========================================================================= --
+-- [MODULE 3] : FoxBuilder (Detailed Fox Head, Athletic Body, Legs, 9 Tails)
+-- ========================================================================= --
+local FoxBuilder = {}
+
+-- 1. EXTREMELY DETAILED FOX HEAD (Muzzle, Jaw, Luminous Eyes, Tall Ears, Markings, Cheek Fur)
+function FoxBuilder.BuildHead(headFolder, neckEndPart, animFolder)
+    local Col = DragonFoxConfig.Colors
+    local G = FoxGeometry
+
+    local headPivot = G.MakePart(headFolder, "HeadMesh", Enum.PartType.Ball, Vector3.new(1.55, 1.38, 1.65), Col.DeepPurple, Enum.Material.SmoothPlastic, 0.08)
+    local headBaseC0 = CFrame.new(0, 0.55, -0.75)
+    local headMotor = G.CreateMotor(animFolder, "HeadMotor", neckEndPart, headPivot, headBaseC0, CFrame.new())
+
+    -- Elongated Fox Muzzle (Upper)
+    local muzzle = G.MakePart(headFolder, "Muzzle", Enum.PartType.Block, Vector3.new(0.76, 0.54, 1.15), Col.DeepPurple, Enum.Material.SmoothPlastic, 0.06)
+    G.Weld(headPivot, muzzle, CFrame.new(0, -0.18, -1.05))
+    local muzzleSlope = G.MakeWedge(headFolder, "MuzzleBridge", Vector3.new(0.72, 0.36, 1.05), Col.DeepPurple, Enum.Material.SmoothPlastic, 0.06)
+    G.Weld(headPivot, muzzleSlope, CFrame.new(0, 0.24, -0.98))
+
+    -- Small Black Nose
+    local nose = G.MakePart(headFolder, "Nose", Enum.PartType.Ball, Vector3.new(0.24, 0.18, 0.22), Col.PupilBlack, Enum.Material.SmoothPlastic, 0.2)
+    G.Weld(muzzle, nose, CFrame.new(0, 0.10, -0.58))
+
+    -- Hinged Lower Jaw (Opens slightly during Kitsune Roar)
+    local jawPivot = G.MakePart(headFolder, "JawPivot", Enum.PartType.Ball, Vector3.new(0.2, 0.2, 0.2), Col.MidnightBlack, Enum.Material.SmoothPlastic, 0, 1)
+    local jawBaseC0 = CFrame.new(0, -0.42, -0.45)
+    local jawMotor = G.CreateMotor(animFolder, "JawMotor", headPivot, jawPivot, jawBaseC0, CFrame.new())
+    local lowerJaw = G.MakePart(headFolder, "LowerJaw", Enum.PartType.Block, Vector3.new(0.62, 0.22, 0.96), Col.MidnightBlack, Enum.Material.SmoothPlastic, 0.05)
+    G.Weld(jawPivot, lowerJaw, CFrame.new(0, -0.05, -0.48))
+
+    -- Luminous Cyan Eyes (Deep Violet Outer + Electric Cyan Iris + Ice Blue Glow + Black Pupil)
+    local eyeIrises = {}
+    for _, s in ipairs({-1, 1}) do
+        local eyeName = (s == -1) and "LeftEye" or "RightEye"
+        local eyeOuter = G.MakePart(headFolder, eyeName .. "_Outer", Enum.PartType.Ball, Vector3.new(0.36, 0.24, 0.22), Col.RoyalViolet, Enum.Material.SmoothPlastic, 0.1)
+        G.Weld(headPivot, eyeOuter, CFrame.new(s * 0.52, 0.16, -0.68) * CFrame.Angles(0, math.rad(s * -24), math.rad(s * 12)))
+
+        local iris = G.MakePart(headFolder, eyeName, Enum.PartType.Ball, Vector3.new(0.26, 0.19, 0.18), Col.ElectricCyan, Enum.Material.Neon, 0, 0)
+        G.Weld(eyeOuter, iris, CFrame.new(0, 0, -0.05))
+        table.insert(eyeIrises, iris)
+
+        local pupil = G.MakePart(headFolder, eyeName .. "_Pupil", Enum.PartType.Block, Vector3.new(0.06, 0.16, 0.06), Col.PupilBlack, Enum.Material.SmoothPlastic, 0.2)
+        G.Weld(iris, pupil, CFrame.new(0, 0, -0.08))
+
+        -- Subtle Symmetrical Cyan Face Markings above eyes & on cheeks
+        local browMark = G.MakePart(headFolder, "FaceMarkings_Brow" .. s, Enum.PartType.Block, Vector3.new(0.34, 0.05, 0.06), Col.ElectricCyan, Enum.Material.Neon, 0, 0.15)
+        G.Weld(headPivot, browMark, CFrame.new(s * 0.45, 0.42, -0.68) * CFrame.Angles(0, math.rad(s * -18), math.rad(s * 16)))
+
+        local cheekMark = G.MakePart(headFolder, "FaceMarkings_Cheek" .. s, Enum.PartType.Block, Vector3.new(0.32, 0.045, 0.06), Col.ElectricCyan, Enum.Material.Neon, 0, 0.2)
+        G.Weld(headPivot, cheekMark, CFrame.new(s * 0.62, -0.14, -0.58) * CFrame.Angles(0, math.rad(s * -30), math.rad(s * -14)))
+
+        -- Layered Cheek Fur Strands
+        for cf = 1, 3 do
+            local fur = G.MakeWedge(headFolder, "FaceFur_" .. s .. "_" .. cf, Vector3.new(0.22, 0.72 - cf * 0.1, 0.34), (cf == 3) and Col.SoftLavender or Col.RoyalViolet, Enum.Material.SmoothPlastic, 0.05)
+            G.Weld(headPivot, fur, CFrame.new(s * (0.72 + cf * 0.06), -0.12 - cf * 0.12, -0.1 + cf * 0.18) * CFrame.Angles(math.rad(-25), math.rad(s * -70), math.rad(s * -45)))
+        end
+    end
+
+    -- Forehead Fur Crest
+    for i = 1, 3 do
+        local fTuft = G.MakeWedge(headFolder, "ForeheadFur_" .. i, Vector3.new(0.24, 0.55, 0.35), (i == 2) and Col.SoftLavender or Col.DeepPurple, Enum.Material.SmoothPlastic, 0.05)
+        G.Weld(headPivot, fTuft, CFrame.new((i - 2) * 0.22, 0.68, -0.25) * CFrame.Angles(math.rad(-35), 0, math.rad((i - 2) * -15)))
+    end
+
+    -- Two Tall, Symmetrical Pointed Fox Ears (Height ~1.65 studs, Animated Twitch)
+    local earMotors = {}
+    for _, s in ipairs({-1, 1}) do
+        local earName = (s == -1) and "LeftEar" or "RightEar"
+        local earRoot = G.MakePart(headFolder, earName .. "_Root", Enum.PartType.Ball, Vector3.new(0.2, 0.2, 0.2), Col.DeepPurple, Enum.Material.SmoothPlastic, 0, 1)
+        local earBaseC0 = CFrame.new(s * 0.56, 0.62, 0.12) * CFrame.Angles(math.rad(-8), math.rad(s * -15), math.rad(s * -18))
+        local earMotor = G.CreateMotor(animFolder, earName .. "Motor", headPivot, earRoot, earBaseC0, CFrame.new())
+        table.insert(earMotors, { Motor = earMotor, BaseC0 = earBaseC0, Sign = s })
+
+        -- Outer Deep Purple Ear
+        local outerEar = G.MakeWedge(headFolder, earName, Vector3.new(0.32, 1.65, 0.72), Col.DeepPurple, Enum.Material.SmoothPlastic, 0.08)
+        G.Weld(earRoot, outerEar, CFrame.new(0, 0.78, 0) * CFrame.Angles(0, math.rad(90), 0))
+
+        -- Inner Mystic Violet Ear + Cyan Inner Glow
+        local innerEar = G.MakeWedge(headFolder, earName .. "_Inner", Vector3.new(0.18, 1.25, 0.44), Col.MysticViolet, Enum.Material.SmoothPlastic, 0.05)
+        G.Weld(earRoot, innerEar, CFrame.new(0, 0.66, -0.10) * CFrame.Angles(0, math.rad(90), 0))
+
+        local earGlow = G.MakeWedge(headFolder, earName .. "_CyanGlow", Vector3.new(0.08, 0.85, 0.20), Col.ElectricCyan, Enum.Material.Neon, 0, 0.25)
+        G.Weld(earRoot, earGlow, CFrame.new(0, 0.62, -0.16) * CFrame.Angles(0, math.rad(90), 0))
+    end
+
+    return {
+        HeadPivot = headPivot,
+        HeadMotor = headMotor,
+        HeadBaseC0 = headBaseC0,
+        JawMotor = jawMotor,
+        JawBaseC0 = jawBaseC0,
+        Eyes = eyeIrises,
+        Ears = earMotors
+    }
+end
+
+-- 2. ATHLETIC FOX BODY + LAYERED FUR TUFTS + 4 PROPORTIONATE LEGS
+function FoxBuilder.BuildBodyAndLegs(bodyFolder, legsFolder, coreFolder, rootPart, animFolder)
+    local Col = DragonFoxConfig.Colors
+    local G = FoxGeometry
+
+    -- Main Torso (Compact, muscular fox silhouette: ~5.2 studs length)
+    local chest = G.MakePart(bodyFolder, "MainBodyMesh", Enum.PartType.Ball, Vector3.new(2.15, 2.05, 3.1), Col.DeepPurple, Enum.Material.SmoothPlastic, 0.08)
+    G.Weld(rootPart, chest, CFrame.new(0, 0.15, -0.85))
+
+    local waist = G.MakePart(bodyFolder, "Waist", Enum.PartType.Ball, Vector3.new(1.65, 1.60, 2.6), Col.MidnightBlack, Enum.Material.SmoothPlastic, 0.08)
+    G.Weld(rootPart, waist, CFrame.new(0, -0.05, 0.95))
+
+    local hip = G.MakePart(bodyFolder, "Hip", Enum.PartType.Ball, Vector3.new(1.85, 1.75, 2.2), Col.DeepPurple, Enum.Material.SmoothPlastic, 0.08)
+    G.Weld(rootPart, hip, CFrame.new(0, -0.10, 2.15))
+
+    -- Elegant Neck (1.7 studs)
+    local neck = G.MakePart(bodyFolder, "Neck", Enum.PartType.Cylinder, Vector3.new(1.75, 1.25, 1.25), Col.DeepPurple, Enum.Material.SmoothPlastic, 0.08)
+    G.Weld(chest, neck, CFrame.new(0, 0.78, -1.25) * CFrame.Angles(math.rad(-35), 0, math.rad(90)))
+
+    -- Layered Sculpted Fur Clumps (Neck Mane, Chest Fur, Shoulder Fur, Hip Fur)
+    for i = 1, 10 do
+        local ang = math.rad((i - 1) * 36)
+        local maneCol = (i % 3 == 0) and Col.SoftLavender or ((i % 2 == 0) and Col.RoyalViolet or Col.DeepPurple)
+        local tuft = G.MakeWedge(bodyFolder, "ChestFur_" .. i, Vector3.new(0.32, 1.35, 0.58), maneCol, Enum.Material.SmoothPlastic, 0.05)
+        G.Weld(chest, tuft, CFrame.Angles(0, 0, ang) * CFrame.new(0, 0.95, -0.85) * CFrame.Angles(math.rad(-72), 0, 0))
+    end
+
+    for _, s in ipairs({-1, 1}) do
+        local shFur = G.MakeWedge(bodyFolder, "ShoulderFur_" .. s, Vector3.new(0.36, 1.45, 0.65), Col.RoyalViolet, Enum.Material.SmoothPlastic, 0.05)
+        G.Weld(chest, shFur, CFrame.new(s * 1.05, 0.25, -0.35) * CFrame.Angles(math.rad(-65), math.rad(s * -20), 0))
+
+        local hipFur = G.MakeWedge(bodyFolder, "BackFur_" .. s, Vector3.new(0.34, 1.35, 0.60), Col.RoyalViolet, Enum.Material.SmoothPlastic, 0.05)
+        G.Weld(hip, hipFur, CFrame.new(s * 0.92, 0.20, 0.35) * CFrame.Angles(math.rad(-68), math.rad(s * -15), 0))
+    end
+
+    -- NINE-TAIL SPIRIT CORE (Small Diamond Crystal embedded in Fox's Chest/Upper-Back)
+    local coreBase = G.MakePart(coreFolder, "CoreMesh", Enum.PartType.Block, Vector3.new(0.58, 0.58, 0.58), Col.RoyalViolet, Enum.Material.Glass, 0.4, 0.15)
+    G.Weld(chest, coreBase, CFrame.new(0, 0.15, -1.52) * CFrame.Angles(math.rad(45), math.rad(45), 0))
+
+    local coreInner = G.MakePart(coreFolder, "CoreGlow", Enum.PartType.Ball, Vector3.new(0.38, 0.38, 0.38), Col.ElectricCyan, Enum.Material.Neon, 0, 0.05)
+    G.Weld(coreBase, coreInner)
+
+    local coreLight = Instance.new("PointLight", coreInner)
+    coreLight.Color = Col.IceBlue
+    coreLight.Range = 13
+    coreLight.Brightness = 1.6
+
+    -- 4 Proportionate Fox Legs with Paws & Claws
+    local legMotors = {}
+    local legSpecs = {
+        { name = "FrontLeft",  parent = chest, pos = CFrame.new(-0.88, -0.65, -0.55) },
+        { name = "FrontRight", parent = chest, pos = CFrame.new(0.88, -0.65, -0.55)  },
+        { name = "BackLeft",   parent = hip,   pos = CFrame.new(-0.82, -0.55, 0.25)  },
+        { name = "BackRight",  parent = hip,   pos = CFrame.new(0.82, -0.55, 0.25)   }
+    }
+    for _, ls in ipairs(legSpecs) do
+        local hipJ = G.MakePart(legsFolder, ls.name .. "_Joint", Enum.PartType.Ball, Vector3.new(0.42, 0.42, 0.42), Col.DeepPurple, Enum.Material.SmoothPlastic, 0.05)
+        local m = G.CreateMotor(animFolder, ls.name .. "Motor", ls.parent, hipJ, ls.pos, CFrame.new())
+        table.insert(legMotors, { Motor = m, BaseC0 = ls.pos })
+
+        local upper = G.MakePart(legsFolder, ls.name .. "_Upper", Enum.PartType.Cylinder, Vector3.new(1.15, 0.44, 0.44), Col.DeepPurple, Enum.Material.SmoothPlastic, 0.05)
+        G.Weld(hipJ, upper, CFrame.new(0, -0.45, 0.18) * CFrame.Angles(math.rad(22), 0, math.rad(90)))
+
+        local lower = G.MakePart(legsFolder, ls.name .. "_Lower", Enum.PartType.Cylinder, Vector3.new(1.05, 0.32, 0.32), Col.MidnightBlack, Enum.Material.SmoothPlastic, 0.08)
+        G.Weld(hipJ, lower, CFrame.new(0, -1.25, 0.35) * CFrame.Angles(math.rad(14), 0, math.rad(90)))
+
+        local paw = G.MakePart(legsFolder, ls.name .. "_Paw", Enum.PartType.Ball, Vector3.new(0.46, 0.30, 0.56), Col.SoftLavender, Enum.Material.SmoothPlastic, 0.05)
+        G.Weld(hipJ, paw, CFrame.new(0, -1.78, 0.18))
+    end
+
+    return {
+        Chest = chest,
+        Hip = hip,
+        Neck = neck,
+        CoreInner = coreInner,
+        CoreLight = coreLight,
+        Legs = legMotors
+    }
+end
+
+-- 3. THE NINE TAILS (9 Individually Shaped, Fluffy, Gradient-Colored, Rigged Tails)
+-- Arranged in 3 Visual Levels (Upper 4, Middle 3, Lower 2) with Unique Curves
+function FoxBuilder.BuildNineTails(tailsFolder, hipPart, animFolder)
+    local Col = DragonFoxConfig.Colors
+    local G = FoxGeometry
+
+    -- 9 Distinct Tail Profiles (Fan Formation + Unique Curvature & Wave Phase)
+    local tailProfiles = {
+        -- UPPER LEVEL (Tails 1 - 4)
+        { id = "Tail01", yaw = -52, pitch = 46,  len = 9.2, maxW = 2.1, curveX = -0.32, curveY = 0.22,  phase = 0.0, speed = 1.65 }, -- Upper-left crescent
+        { id = "Tail02", yaw = -20, pitch = 62,  len = 9.8, maxW = 2.3, curveX = -0.14, curveY = 0.30,  phase = 0.8, speed = 1.80 }, -- Upper-center-left flame
+        { id = "Tail03", yaw = 20,  pitch = 62,  len = 9.8, maxW = 2.3, curveX = 0.16,  curveY = 0.32,  phase = 1.6, speed = 1.72 }, -- Upper-center-right spiral
+        { id = "Tail04", yaw = 52,  pitch = 46,  len = 9.2, maxW = 2.1, curveX = 0.32,  curveY = 0.22,  phase = 2.4, speed = 1.60 }, -- Upper-right wide curve
+        -- MIDDLE LEVEL (Tails 5 - 7)
+        { id = "Tail05", yaw = -74, pitch = 14,  len = 8.6, maxW = 2.0, curveX = -0.28, curveY = 0.06,  phase = 3.1, speed = 1.50 }, -- Middle-left sweeping
+        { id = "Tail06", yaw = 0,   pitch = 34,  len = 10.2,maxW = 2.4, curveX = 0.04,  curveY = 0.25,  phase = 3.9, speed = 1.85 }, -- Center vertical flowing
+        { id = "Tail07", yaw = 74,  pitch = 14,  len = 8.6, maxW = 2.0, curveX = 0.28,  curveY = 0.06,  phase = 4.6, speed = 1.55 }, -- Middle-right S-curve
+        -- LOWER LEVEL (Tails 8 - 9)
+        { id = "Tail08", yaw = -46, pitch = -22, len = 8.2, maxW = 1.9, curveX = -0.22, curveY = -0.18, phase = 5.3, speed = 1.45 }, -- Lower-left downward crescent
+        { id = "Tail09", yaw = 46,  pitch = -22, len = 8.2, maxW = 1.9, curveX = 0.22,  curveY = -0.18, phase = 6.0, speed = 1.48 }  -- Lower-right curved finish
+    }
+
+    local tails = {}
+    local SEG_COUNT = 7 -- 7 smooth articulated segments per tail (63 total, super performant)
+
+    for tIdx, prof in ipairs(tailProfiles) do
+        local tFolder = Instance.new("Folder", tailsFolder)
+        tFolder.Name = prof.id
+
+        local segLen = prof.len / SEG_COUNT
+        local segments = {}
+        local prevPart = hipPart
+
+        for s = 1, SEG_COUNT do
+            local frac = (s - 1) / (SEG_COUNT - 1) -- 0 = root, 1 = tip
+
+            -- Organic Fluffy Fox Tail Envelope: Narrow root -> Broad fluffy middle -> Tapered tip
+            local widthMult = math.sin(math.pow(frac, 0.72) * math.pi)
+            local segWidth = math.max(0.32, prof.maxW * widthMult)
+            if s == 1 then segWidth = 0.65 end
+
+            -- Color Gradient: #090B20 -> #35145F -> #7435C9 -> #A66BFF -> #38E8FF
+            local segCol, segMat
+            if s == 1 then
+                segCol, segMat = Col.MidnightBlack, Enum.Material.SmoothPlastic
+            elseif s == 2 then
+                segCol, segMat = Col.DeepPurple, Enum.Material.SmoothPlastic
+            elseif s <= 4 then
+                segCol, segMat = Col.RoyalViolet, Enum.Material.SmoothPlastic
+            elseif s == 5 then
+                segCol, segMat = Col.OuterHighlight, Enum.Material.SmoothPlastic
+            elseif s == 6 then
+                segCol, segMat = Col.SoftLavender, Enum.Material.SmoothPlastic
+            else
+                segCol, segMat = Col.ElectricCyan, Enum.Material.Neon
+            end
+
+            local segPart
+            if s == SEG_COUNT then
+                -- Tapered Glowing Cyan Tail Tip
+                segPart = G.MakeWedge(tFolder, "Seg_" .. s, Vector3.new(segWidth * 0.75, segLen * 1.45, segWidth * 0.75), segCol, segMat, 0.05)
+            else
+                -- Fluffy Organic Rounded Tail Volume
+                segPart = G.MakePart(tFolder, "Seg_" .. s, Enum.PartType.Ball, Vector3.new(segWidth, segWidth * 0.85, segLen * 1.55), segCol, segMat, 0.06)
+            end
+
+            -- Secondary Layered Fur Clumps on Middle Segments (Creates Fluffy Silhouette)
+            if s >= 3 and s <= 5 then
+                for _, side in ipairs({-1, 1}) do
+                    local clump = G.MakeWedge(
+                        tFolder, "FurClump_" .. s .. "_" .. side,
+                        Vector3.new(segWidth * 0.32, segLen * 0.95, segWidth * 0.45),
+                        (s == 5) and Col.SoftLavender or Col.OuterHighlight,
+                        Enum.Material.SmoothPlastic, 0.04
+                    )
+                    G.Weld(segPart, clump, CFrame.new(side * segWidth * 0.42, 0.05, 0.25) * CFrame.Angles(math.rad(-75), math.rad(side * 25), 0))
+                end
+
+                -- Thin Cyan Energy Vein Accent along Tail Spine
+                local vein = G.MakePart(tFolder, "CyanVein_" .. s, Enum.PartType.Block, Vector3.new(0.08, 0.08, segLen * 1.15), Col.ElectricCyan, Enum.Material.Neon, 0, 0.25)
+                G.Weld(segPart, vein, CFrame.new(0, segWidth * 0.40, 0))
+            end
+
+            local baseC0
+            if s == 1 then
+                baseC0 = CFrame.new(0, 0.15, 0.95)
+                    * CFrame.Angles(math.rad(prof.pitch), math.rad(prof.yaw), 0)
+                    * CFrame.new(0, 0, segLen * 0.45)
+            else
+                local tipRot = (s == SEG_COUNT) and CFrame.Angles(math.rad(-90), 0, 0) or CFrame.new()
+                baseC0 = CFrame.new(0, 0, segLen * 0.92)
+                    * CFrame.Angles(math.rad(prof.curveY * 18), math.rad(prof.curveX * 22), 0)
+                    * tipRot
+            end
+
+            local motor = G.CreateMotor(animFolder, prof.id .. "_M" .. s, prevPart, segPart, baseC0, CFrame.new())
+            table.insert(segments, { Part = segPart, Motor = motor, BaseC0 = baseC0, Index = s })
+            prevPart = segPart
+        end
+
+        table.insert(tails, {
+            Profile = prof,
+            Segments = segments,
+            TipPart = segments[SEG_COUNT].Part,
+            Index = tIdx
+        })
+    end
+
+    return tails
+end
+
+-- ========================================================================= --
+-- [MODULE 4] : FoxEffectsController (Violet Mist, Cyan Particles, Trails)
+-- ========================================================================= --
+local FoxEffectsController = {}
+
+function FoxEffectsController.Attach(fxFolder, bodyRig, tails)
+    local Col = DragonFoxConfig.Colors
+    local emitters = {}
+    local trails = {}
+
+    -- 1. Soft Transparent Violet Mist around Fox Body (Low Opacity, Restrained)
+    local mist = Instance.new("ParticleEmitter", bodyRig.Chest)
+    mist.Name = "VioletAura"
+    mist.Texture = "rbxassetid://243660364"
+    mist.Color = ColorSequence.new(Col.RoyalViolet, Col.SoftLavender)
+    mist.Size = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.9),
+        NumberSequenceKeypoint.new(1, 1.8)
+    })
+    mist.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.80),
+        NumberSequenceKeypoint.new(1, 1)
+    })
+    mist.Rate = 6
+    mist.Speed = NumberRange.new(0.4, 1.0)
+    mist.Lifetime = NumberRange.new(1.5, 2.5)
+    mist.SpreadAngle = Vector2.new(180, 180)
+    mist.LightEmission = 0.4
+    table.insert(emitters, mist)
+
+    -- 2. Controlled Upward Cyan Spirit Particles
+    local cyanDust = Instance.new("ParticleEmitter", bodyRig.Chest)
+    cyanDust.Name = "CyanParticles"
+    cyanDust.Texture = "rbxassetid://243660364"
+    cyanDust.Color = ColorSequence.new(Col.ElectricCyan, Col.IceWhite)
+    cyanDust.Size = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.14),
+        NumberSequenceKeypoint.new(1, 0)
+    })
+    cyanDust.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.2),
+        NumberSequenceKeypoint.new(1, 1)
+    })
+    cyanDust.Rate = 8
+    cyanDust.Speed = NumberRange.new(0.6, 1.5)
+    cyanDust.Lifetime = NumberRange.new(1.0, 1.8)
+    cyanDust.Acceleration = Vector3.new(0, 0.6, 0)
+    cyanDust.SpreadAngle = Vector2.new(120, 120)
+    cyanDust.LightEmission = 1
+    table.insert(emitters, cyanDust)
+
+    -- 3. Tail Tip Sparks & Controlled Spirit Trails (On 5 key outer tails for optimal FPS)
+    for idx, tail in ipairs(tails) do
+        local spark = Instance.new("ParticleEmitter", tail.TipPart)
+        spark.Name = "TailSparks_" .. idx
+        spark.Texture = "rbxassetid://243660364"
+        spark.Color = ColorSequence.new(Col.ElectricCyan, Col.SoftLavender)
+        spark.Size = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.15),
+            NumberSequenceKeypoint.new(1, 0)
+        })
+        spark.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.15),
+            NumberSequenceKeypoint.new(1, 1)
+        })
+        spark.Rate = 3.5
+        spark.Speed = NumberRange.new(0.5, 1.3)
+        spark.Lifetime = NumberRange.new(0.5, 1.0)
+        spark.SpreadAngle = Vector2.new(90, 90)
+        spark.LightEmission = 1
+        table.insert(emitters, spark)
+
+        if idx % 2 == 1 then
+            local a0 = Instance.new("Attachment", tail.TipPart); a0.Position = Vector3.new(0, 0.3, 0)
+            local a1 = Instance.new("Attachment", tail.TipPart); a1.Position = Vector3.new(0, -0.3, 0)
+            local tr = Instance.new("Trail", fxFolder)
+            tr.Name = "EnergyTrails_" .. idx
+            tr.Attachment0 = a0
+            tr.Attachment1 = a1
+            tr.Color = ColorSequence.new(Col.ElectricCyan, Col.RoyalViolet)
+            tr.Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.45),
+                NumberSequenceKeypoint.new(1, 1)
+            })
+            tr.Lifetime = 0.45
+            tr.LightEmission = 0.9
+            table.insert(trails, tr)
+        end
+    end
+
+    return {
+        Emitters = emitters,
+        Trails = trails
+    }
+end
+
+function FoxEffectsController.Burst(part, col, count)
+    if not part then return end
+    local pe = Instance.new("ParticleEmitter", part)
+    pe.Texture = "rbxassetid://243660364"
+    pe.Color = ColorSequence.new(col, DragonFoxConfig.Colors.IceWhite)
+    pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.32), NumberSequenceKeypoint.new(1, 0) })
+    pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
+    pe.Rate = 0
+    pe.Speed = NumberRange.new(3, 8)
+    pe.Lifetime = NumberRange.new(0.4, 0.9)
+    pe.SpreadAngle = Vector2.new(180, 180)
+    pe.LightEmission = 1
+    pe:Emit(count or 30)
+    task.delay(1.0, function() if pe and pe.Parent then pe:Destroy() end end)
+end
+
+-- ========================================================================= --
+-- [MODULE 5 & 6] : FoxTailAnimator, FoxAnimationManager & FoxSpiritController
+-- ========================================================================= --
+local FoxSpiritController = {
+    Active = nil
+}
+
+function FoxSpiritController.Summon(char)
+    if FoxSpiritController.Active then
+        FoxSpiritController.Dismiss(true)
+    end
+
+    local backRef, rigType = FoxGeometry.GetBackReference(char)
+    if not backRef then return end
+
+    local Col = DragonFoxConfig.Colors
+    local G = FoxGeometry
+
+    -- Exact Requested Model Hierarchy: NineTailedFoxSpirit
+    local model = Instance.new("Model", char)
+    model.Name = "NineTailedFoxSpirit"
+
+    local fRoot    = Instance.new("Folder", model); fRoot.Name    = "SpiritRoot"
+    local fHead    = Instance.new("Folder", model); fHead.Name    = "FoxHead"
+    local fBody    = Instance.new("Folder", model); fBody.Name    = "FoxBody"
+    local fLegs    = Instance.new("Folder", model); fLegs.Name    = "FoxLegs"
+    local fTails   = Instance.new("Folder", model); fTails.Name   = "NineTails"
+    local fCore    = Instance.new("Folder", model); fCore.Name    = "SpiritCore"
+    local fEffects = Instance.new("Folder", model); fEffects.Name = "SpiritEffects"
+    local fAnim    = Instance.new("Folder", model); fAnim.Name    = "AnimationSystem"
+
+    local rootPart = G.MakePart(fRoot, "RootPart", Enum.PartType.Ball, Vector3.new(0.3, 0.3, 0.3), Col.DeepPurple, Enum.Material.SmoothPlastic, 0, 1)
+    local baseFollowC0 = DragonFoxConfig.FollowOffset[rigType] or DragonFoxConfig.FollowOffset.R15
+    local rootMotor = G.CreateMotor(fRoot, "FollowController", backRef, rootPart, baseFollowC0, CFrame.new())
+
+    local bodyRig = FoxBuilder.BuildBodyAndLegs(fBody, fLegs, fCore, rootPart, fAnim)
+    local headRig = FoxBuilder.BuildHead(fHead, bodyRig.Neck, fAnim)
+    local tails   = FoxBuilder.BuildNineTails(fTails, bodyRig.Hip, fAnim)
+    local fx      = FoxEffectsController.Attach(fEffects, bodyRig, tails)
+
+    local state = {
+        Model = model,
+        RootPart = rootPart,
+        RootMotor = rootMotor,
+        BaseFollowC0 = baseFollowC0,
+        Body = bodyRig,
+        Head = headRig,
+        Tails = tails,
+        FX = fx,
+        Mode = "Summon", -- Summon | Idle | NineTailFlourish | Roar | SpiritOrbit | Flight | Dismiss
+        Timer = 0,
+        ModeElapsed = 0,
+        RoarWaveFired = false,
+        Conn = nil
+    }
+
+    -- Summon Particle Burst
+    FoxEffectsController.Burst(bodyRig.CoreInner, Col.ElectricCyan, 35)
+    FoxEffectsController.Burst(bodyRig.Chest, Col.RoyalViolet, 25)
+
+    state.Conn = RunService.RenderStepped:Connect(function(dt)
+        if not model or not model.Parent or not backRef or not backRef.Parent then
+            if state.Conn then state.Conn:Disconnect() end
+            return
+        end
+
+        state.Timer += dt
+        state.ModeElapsed += dt
+
+        -- Auto-transitions back to Idle
+        if state.Mode == "Summon" and state.ModeElapsed >= DragonFoxConfig.Timings.SummonDuration then
+            state.Mode = "Idle"; state.ModeElapsed = 0
+        elseif state.Mode == "NineTailFlourish" and state.ModeElapsed >= DragonFoxConfig.Timings.FlourishDuration then
+            state.Mode = "Idle"; state.ModeElapsed = 0
+        elseif state.Mode == "Roar" and state.ModeElapsed >= DragonFoxConfig.Timings.RoarDuration then
+            state.Mode = "Idle"; state.ModeElapsed = 0; state.RoarWaveFired = false
+        elseif state.Mode == "SpiritOrbit" and state.ModeElapsed >= DragonFoxConfig.Timings.OrbitDuration then
+            state.Mode = "Idle"; state.ModeElapsed = 0
+        end
+
+        local t = state.Timer
+        local mt = state.ModeElapsed
+
+        -- 1. FLOATING BODY POSITION & POSE
+        local floatY = math.sin(t * 1.65) * 0.28
+        local bodyPitch = 10 + math.sin(t * 1.65) * 3 -- Front slightly elevated
+        local bodyOffset = state.BaseFollowC0 * CFrame.new(0, floatY, 0) * CFrame.Angles(math.rad(bodyPitch), 0, 0)
+
+        if state.Mode == "Summon" then
+            local p = math.min(1, mt / DragonFoxConfig.Timings.SummonDuration)
+            local ease = 1 - math.pow(1 - p, 3)
+            bodyOffset = state.BaseFollowC0 * CFrame.new(0, floatY - (1 - ease) * 1.6, (1 - ease) * 2.5) * CFrame.Angles(math.rad(bodyPitch), 0, 0)
+
+        elseif state.Mode == "SpiritOrbit" then
+            -- Controlled 360 curved orbit around player without clipping
+            local p = math.min(1, mt / DragonFoxConfig.Timings.OrbitDuration)
+            local ang = p * math.pi * 2
+            local rad = 5.2
+            local ox = math.sin(ang) * rad
+            local oz = math.cos(ang) * rad
+            bodyOffset = CFrame.lookAt(Vector3.new(ox, 2.5 + floatY, oz), Vector3.new(0, 2.0, 0)) * CFrame.Angles(0, math.rad(90), 0)
+
+        elseif state.Mode == "Flight" then
+            -- Moves slightly forward & horizontal, tails stream backward
+            bodyOffset = state.BaseFollowC0 * CFrame.new(0, 0.4 + floatY * 0.5, -0.45) * CFrame.Angles(math.rad(-8), 0, 0)
+        end
+        state.RootMotor.C0 = bodyOffset
+
+        -- 2. HEAD, JAW, EARS & SPIRIT CORE ANIMATION
+        local headPitch = math.sin(t * 1.4) * 5
+        local headYaw   = math.sin(t * 0.9) * 8
+        local jawOpen   = 2
+        local earTilt   = 0
+        local coreBright = 1.6 + math.sin(t * 2.5) * 0.35
+
+        if state.Mode == "NineTailFlourish" then
+            local p = math.sin(math.min(1, mt / DragonFoxConfig.Timings.FlourishDuration) * math.pi)
+            headPitch = 18 * p
+            coreBright = 1.6 + p * 2.4
+
+        elseif state.Mode == "Roar" then
+            local p = math.sin(math.min(1, mt / DragonFoxConfig.Timings.RoarDuration) * math.pi)
+            headPitch = 22 * p
+            jawOpen = 2 + 28 * p
+            earTilt = -28 * p
+            coreBright = 1.6 + p * 2.8
+
+            if mt > 0.35 and not state.RoarWaveFired then
+                state.RoarWaveFired = true
+                FoxEffectsController.Burst(bodyRig.CoreInner, Col.ElectricCyan, 35)
+                -- Controlled Violet-Cyan Energy Wave around Fox
+                local wave = G.MakePart(fEffects, "KitsuneRoarWave", Enum.PartType.Cylinder, Vector3.new(0.18, 2.2, 2.2), Col.ElectricCyan, Enum.Material.Neon, 0, 0.2)
+                G.Weld(bodyRig.Chest, wave, CFrame.Angles(0, math.rad(90), 0))
+                local tw = TweenService:Create(wave, TweenInfo.new(0.8, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+                    Size = Vector3.new(0.08, 16, 16),
+                    Transparency = 1
+                })
+                tw:Play()
+                tw.Completed:Connect(function() if wave and wave.Parent then wave:Destroy() end end)
+            end
+        end
+
+        headRig.HeadMotor.C0 = headRig.HeadBaseC0 * CFrame.Angles(math.rad(headPitch), math.rad(headYaw), 0)
+        headRig.JawMotor.C0  = headRig.JawBaseC0  * CFrame.Angles(math.rad(-jawOpen), 0, 0)
+        bodyRig.CoreLight.Brightness = coreBright
+
+        -- Subtle Ear Twitch
+        local twitch = (math.sin(t * 5.2) > 0.94) and 10 or 0
+        for _, ear in ipairs(headRig.Ears) do
+            ear.Motor.C0 = ear.BaseC0 * CFrame.Angles(math.rad(earTilt), 0, math.rad(ear.Sign * twitch))
+        end
+
+        -- 3. INDEPENDENT NINE-TAIL ANIMATION (Unique Phase, Speed & Mode Response)
+        for _, tail in ipairs(tails) do
+            local prof = tail.Profile
+            local expandYaw, expandPitch = 0, 0
+
+            if state.Mode == "Summon" then
+                -- Sequential tail unfolding one by one
+                local delayFrac = (tail.Index - 1) * 0.08
+                local tp = math.clamp((mt / DragonFoxConfig.Timings.SummonDuration - delayFrac) / 0.45, 0, 1)
+                local ease = 1 - math.pow(1 - tp, 3)
+                expandYaw = -prof.yaw * (1 - ease) * 0.85
+                expandPitch = -prof.pitch * (1 - ease) * 0.65
+
+            elseif state.Mode == "NineTailFlourish" then
+                local p = math.sin(math.min(1, mt / DragonFoxConfig.Timings.FlourishDuration) * math.pi)
+                expandYaw = (prof.yaw > 0 and 18 or (prof.yaw < 0 and -18 or 0)) * p
+                expandPitch = 14 * p
+
+            elseif state.Mode == "Roar" then
+                local p = math.sin(math.min(1, mt / DragonFoxConfig.Timings.RoarDuration) * math.pi)
+                expandPitch = 18 * p
+
+            elseif state.Mode == "Flight" then
+                -- Stream smoothly backward in wind
+                expandYaw = -prof.yaw * 0.55
+                expandPitch = -prof.pitch * 0.45
+            end
+
+            for _, seg in ipairs(tail.Segments) do
+                local waveDelay = seg.Index * 0.48
+                local wAmp = (state.Mode == "Flight") and 9 or 6.5
+                local waveY = math.sin(t * prof.speed + prof.phase - waveDelay) * wAmp
+                local waveX = math.cos(t * (prof.speed * 0.8) + prof.phase - waveDelay) * (wAmp * 0.65)
+
+                if seg.Index == 1 then
+                    seg.Motor.C0 = seg.BaseC0 * CFrame.Angles(math.rad(expandPitch + waveX * 0.5), math.rad(expandYaw + waveY * 0.5), 0)
+                else
+                    seg.Motor.C0 = seg.BaseC0 * CFrame.Angles(math.rad(waveX), math.rad(waveY), 0)
+                end
+            end
+        end
+
+        -- 4. Subtle Floating Leg Sway
+        for idx, leg in ipairs(bodyRig.Legs) do
+            local lSway = math.sin(t * 1.8 + idx * 0.8) * 8
+            leg.Motor.C0 = leg.BaseC0 * CFrame.Angles(math.rad(lSway), 0, 0)
+        end
+
+        -- 5. Trail Visibility Control
+        local trailsOn = (state.Mode == "Flight" or state.Mode == "SpiritOrbit" or state.Mode == "NineTailFlourish")
+        for _, tr in ipairs(fx.Trails) do tr.Enabled = trailsOn end
+    end)
+
+    FoxSpiritController.Active = state
+end
+
+function FoxSpiritController.SetMode(newMode)
+    if not FoxSpiritController.Active then return end
+    FoxSpiritController.Active.Mode = newMode
+    FoxSpiritController.Active.ModeElapsed = 0
+    FoxSpiritController.Active.RoarWaveFired = false
+end
+
+function FoxSpiritController.Dismiss(instant)
+    local st = FoxSpiritController.Active
+    if not st then return end
+    FoxSpiritController.Active = nil
+
+    if instant or not st.Model or not st.Model.Parent then
+        if st.Conn then st.Conn:Disconnect() end
+        if st.Model then st.Model:Destroy() end
+        return
+    end
+
+    -- Dismiss: Tail tips burst -> Tails & Body dissolve -> Head last
+    st.Mode = "Dismiss"
+    for _, tail in ipairs(st.Tails) do
+        FoxEffectsController.Burst(tail.TipPart, DragonFoxConfig.Colors.ElectricCyan, 12)
+    end
+    for _, pe in ipairs(st.FX.Emitters) do pe.Enabled = false end
+    for _, tr in ipairs(st.FX.Trails) do tr.Enabled = false end
+
+    for _, desc in ipairs(st.Model:GetDescendants()) do
+        if desc:IsA("BasePart") then
+            TweenService:Create(desc, TweenInfo.new(1.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }):Play()
+        elseif desc:IsA("PointLight") then
+            TweenService:Create(desc, TweenInfo.new(1.2), { Brightness = 0 }):Play()
+        end
+    end
+
+    task.delay(1.6, function()
+        if st.Conn then st.Conn:Disconnect() end
+        if st.Model and st.Model.Parent then st.Model:Destroy() end
+    end)
+end
+
+-- ========================================================================= --
+-- [COMPACT OBSIDIAN & KITSUNE CYAN-VIOLET TEST BAR]
+-- ========================================================================= --
+local sg = Instance.new("ScreenGui", UI_PARENT)
+sg.Name = "ZaynKitsuneUI"
+sg.ResetOnSpawn = false
+
+local bar = Instance.new("Frame", sg)
+bar.Size = UDim2.new(0, 468, 0, 78)
+bar.Position = UDim2.new(0.5, -234, 0.04, 0)
+bar.BackgroundColor3 = DragonFoxConfig.Colors.MidnightBlack
+bar.BackgroundTransparency = 0.06
+Instance.new("UICorner", bar).CornerRadius = UDim.new(0, 14)
+local stroke = Instance.new("UIStroke", bar)
+stroke.Color = DragonFoxConfig.Colors.ElectricCyan
+stroke.Thickness = 1.5
+
+local title = Instance.new("TextLabel", bar)
+title.Size = UDim2.new(1, -30, 0, 26)
+title.Position = UDim2.new(0, 12, 0, 2)
+title.BackgroundTransparency = 1
+title.Text = "🦊 ZAYN • NINE-TAILED FOX SPIRIT (CELESTIAL KITSUNE)"
+title.Font = Enum.Font.GothamBlack
+title.TextSize = 10
+title.TextColor3 = DragonFoxConfig.Colors.ElectricCyan
+title.TextXAlignment = Enum.TextXAlignment.Left
+
+local closeBtn = Instance.new("TextButton", bar)
+closeBtn.Size = UDim2.new(0, 24, 0, 24)
+closeBtn.Position = UDim2.new(1, -28, 0, 3)
+closeBtn.BackgroundTransparency = 1
+closeBtn.Text = "✕"
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 12
+closeBtn.TextColor3 = DragonFoxConfig.Colors.IceWhite
+closeBtn.MouseButton1Click:Connect(function()
+    FoxSpiritController.Dismiss(true)
+    sg:Destroy()
+end)
+
+-- Draggable Bar
+local dragging, dragStart, startPos = false, nil, nil
+title.InputBegan:Connect(function(ip)
+    if ip.UserInputType == Enum.UserInputType.MouseButton1 or ip.UserInputType == Enum.UserInputType.Touch then
+        dragging = true; dragStart = ip.Position; startPos = bar.Position
+    end
+end)
+UserInputService.InputChanged:Connect(function(ip)
+    if dragging and (ip.UserInputType == Enum.UserInputType.MouseMovement or ip.UserInputType == Enum.UserInputType.Touch) then
+        local d = ip.Position - dragStart
+        bar.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+    end
+end)
+UserInputService.InputEnded:Connect(function(ip)
+    if ip.UserInputType == Enum.UserInputType.MouseButton1 or ip.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
+
+local function addBtn(x, w, text, bgCol, txtCol, fn)
+    local b = Instance.new("TextButton", bar)
+    b.Size = UDim2.new(0, w, 0, 32)
+    b.Position = UDim2.new(0, x, 0, 36)
+    b.BackgroundColor3 = bgCol
+    b.Text = text
+    b.Font = Enum.Font.GothamBlack
+    b.TextSize = 9
+    b.TextColor3 = txtCol
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+    b.MouseButton1Click:Connect(fn)
+end
+
+addBtn(10,  58, "SUMMON",   DragonFoxConfig.Colors.RoyalViolet,  Color3.fromRGB(255, 255, 255), function()
+    if LocalPlayer.Character then FoxSpiritController.Summon(LocalPlayer.Character) end
+end)
+addBtn(73,  48, "IDLE",     DragonFoxConfig.Colors.DeepPurple,   DragonFoxConfig.Colors.IceWhite, function()
+    FoxSpiritController.SetMode("Idle")
+end)
+addBtn(126, 68, "FLOURISH", DragonFoxConfig.Colors.ElectricCyan, DragonFoxConfig.Colors.MidnightBlack, function()
+    FoxSpiritController.SetMode("NineTailFlourish")
+end)
+addBtn(199, 52, "ROAR",     Color3.fromRGB(145, 55, 235),        Color3.fromRGB(255, 255, 255), function()
+    FoxSpiritController.SetMode("Roar")
+end)
+addBtn(256, 56, "ORBIT",    Color3.fromRGB(72, 32, 145),         DragonFoxConfig.Colors.IceWhite, function()
+    FoxSpiritController.SetMode("SpiritOrbit")
+end)
+addBtn(317, 58, "FLIGHT",   Color3.fromRGB(28, 95, 175),         DragonFoxConfig.Colors.IceWhite, function()
+    FoxSpiritController.SetMode("Flight")
+end)
+addBtn(380, 78, "DISMISS",  Color3.fromRGB(48, 18, 56),          DragonFoxConfig.Colors.SoftLavender, function()
+    FoxSpiritController.Dismiss(false)
+end)
+
+-- Auto-Summon on Execute
+if LocalPlayer.Character then
+    FoxSpiritController.Summon(LocalPlayer.Character)
+end
