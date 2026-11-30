@@ -1,0 +1,1128 @@
+-- ========================================================================= --
+-- 🌌 ZAYN SOCIAL V102.0 — ULTIMATE INFINITY PROFILE EXPERIENCE              --
+-- Additive Upgrade:                                                         --
+--   • Theme: infinity_god_emperor (infinity_cosmic_emperor 5-layer FX)      --
+--   • 3D Decoration: infinity_celestial_god_aura (vip_infinity_god)         --
+--   • 6 Profile Frames: Infinity Gold, Void Emperor, Celestial, Cyber,      --
+--                       Galaxy Portal, Diamond Sovereign                    --
+--   • Redesigned Responsive Profile Page + Customization Studio UI          --
+-- Preserves all existing Z100 Catalog, Backend, Ownership & Router hooks.   --
+-- ========================================================================= --
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer
+local UI_PARENT = (gethui and gethui()) or CoreGui
+
+-- ========================================================================= --
+-- [0] SAFE Z100 ARCHITECTURE HOOK (Additive — Never Overwrites Existing)
+-- ========================================================================= --
+local IS_STANDALONE_TEST = (rawget(_G, "Z100") == nil)
+local Z100 = rawget(_G, "Z100") or {}
+_G.Z100 = Z100
+
+Z100.Catalog = Z100.Catalog or {}
+Z100.Catalog.ProfileThemes = Z100.Catalog.ProfileThemes or {}
+Z100.Catalog.ProfileThemeMap = Z100.Catalog.ProfileThemeMap or {}
+Z100.Catalog.Decorations = Z100.Catalog.Decorations or {}
+Z100.Catalog.DecorationMap = Z100.Catalog.DecorationMap or {}
+Z100.Catalog.ProfileFrames = Z100.Catalog.ProfileFrames or {}
+Z100.Catalog.ProfileFrameMap = Z100.Catalog.ProfileFrameMap or {}
+
+Z100.Anim = Z100.Anim or {}
+Z100.FX = Z100.FX or {}
+Z100.FX.Renderers = Z100.FX.Renderers or {}
+Z100.Screens = Z100.Screens or {}
+Z100.State = Z100.State or {
+    PreviewTheme = nil,
+    PreviewDecoration = nil,
+    PreviewFrame = nil
+}
+Z100.Backend = Z100.Backend or {}
+Z100.Router = Z100.Router or {}
+
+-- Safe Backend Fallbacks (Only active if running standalone outside V102.0)
+local Backend = Z100.Backend
+if not Backend.OwnsTheme then
+    Backend.OwnsTheme = function(id) return id == "default" end
+end
+if not Backend.OwnsDecoration then
+    Backend.OwnsDecoration = function(id) return id == "none" end
+end
+if not Backend.OwnsFrame then
+    Backend.OwnsFrame = function(id) return id == "none" end
+end
+if not Backend.SaveMyProfile then
+    Backend.SaveMyProfile = function(payload) return true end
+end
+if not Backend.GetThemePrice then
+    Backend.GetThemePrice = function(id)
+        local t = Z100.Catalog.ProfileThemeMap[id]
+        return t and t.Price or 300
+    end
+end
+if not Backend.GetDecorationPrice then
+    Backend.GetDecorationPrice = function(id)
+        local d = Z100.Catalog.DecorationMap[id]
+        return d and d.Price or 300
+    end
+end
+if not Backend.GetFramePrice then
+    Backend.GetFramePrice = function(id)
+        local f = Z100.Catalog.ProfileFrameMap[id]
+        return f and f.Price or 300
+    end
+end
+
+-- ========================================================================= --
+-- [1] CATALOG ADDITIONS: THEME, DECORATION & 6 PROFILE FRAMES
+-- ========================================================================= --
+local INFINITY_THEME = {
+    Id          = "infinity_god_emperor",
+    Name        = "INFINITY GOD EMPEROR",
+    DisplayName = "INFINITY GOD EMPEROR",
+    Category    = "ULTRA MYTHIC",
+    Rarity      = "GOD TIER",
+    Tag         = "ULTRA MYTHIC",
+    Price       = 300,
+    PriceText   = "Rs.300",
+    AnimStyle   = "infinity_cosmic_emperor",
+    Description = "Cosmic nebula, purple portal glow, gold-cyan triple border & floating stardust.",
+    Colors = {
+        Bg1      = Color3.fromRGB(3, 3, 10),
+        Bg2      = Color3.fromRGB(35, 8, 75),
+        Card     = Color3.fromRGB(12, 10, 25),
+        Border1  = Color3.fromRGB(255, 205, 65),
+        Border2  = Color3.fromRGB(0, 225, 255),
+        Accent   = Color3.fromRGB(190, 45, 255),
+        Accent2  = Color3.fromRGB(0, 225, 255),
+        Button   = Color3.fromRGB(110, 35, 210),
+        Text     = Color3.fromRGB(250, 248, 255),
+        Muted    = Color3.fromRGB(168, 174, 202),
+        Sparkle  = Color3.fromRGB(255, 220, 130)
+    }
+}
+
+if not Z100.Catalog.ProfileThemeMap["infinity_god_emperor"] then
+    table.insert(Z100.Catalog.ProfileThemes, INFINITY_THEME)
+    Z100.Catalog.ProfileThemeMap["infinity_god_emperor"] = INFINITY_THEME
+end
+
+local _origResolveTheme = Z100.Catalog.ResolveProfileTheme
+Z100.Catalog.ResolveProfileTheme = function(themeId)
+    if themeId == "infinity_god_emperor" then
+        return Z100.Catalog.ProfileThemeMap["infinity_god_emperor"]
+    end
+    if type(_origResolveTheme) == "function" then
+        return _origResolveTheme(themeId)
+    end
+    return Z100.Catalog.ProfileThemeMap[themeId] or INFINITY_THEME
+end
+
+local INFINITY_DECO = {
+    Id          = "infinity_celestial_god_aura",
+    Name        = "INFINITY CELESTIAL GOD",
+    DisplayName = "INFINITY CELESTIAL GOD",
+    Category    = "ULTRA MYTHIC",
+    Rarity      = "GOD TIER",
+    Tag         = "GOD TIER",
+    Price       = 300,
+    PriceText   = "Rs.300",
+    FxType      = "vip_infinity_god",
+    Description = "Floating Crown, 3 Orbital Rings, Infinity Orb, Asymmetric Celestial Wings & 10 Crystals.",
+    Colors = {
+        Gold   = Color3.fromRGB(255, 205, 60),
+        Cyan   = Color3.fromRGB(0, 225, 255),
+        Purple = Color3.fromRGB(155, 55, 255),
+        Black  = Color3.fromRGB(5, 5, 12),
+        White  = Color3.fromRGB(245, 250, 255)
+    }
+}
+
+if not Z100.Catalog.DecorationMap["infinity_celestial_god_aura"] then
+    table.insert(Z100.Catalog.Decorations, INFINITY_DECO)
+    Z100.Catalog.DecorationMap["infinity_celestial_god_aura"] = INFINITY_DECO
+end
+
+-- Dedicated Profile Frame Collection (6 Frames)
+local NEW_FRAMES = {
+    { Id = "infinity_gold_frame",    Name = "INFINITY GOLD FRAME",    Rarity = "GOD TIER",  Price = 300, Border1 = Color3.fromRGB(255, 205, 60),  Border2 = Color3.fromRGB(0, 225, 255),   Description = "Gold metallic corners with cyan light sweep." },
+    { Id = "void_emperor_frame",     Name = "VOID EMPEROR FRAME",     Rarity = "MYTHIC",    Price = 300, Border1 = Color3.fromRGB(15, 10, 25),   Border2 = Color3.fromRGB(165, 55, 255),  Description = "Black obsidian frame with purple void energy." },
+    { Id = "celestial_frame",        Name = "CELESTIAL FRAME",        Rarity = "LEGENDARY", Price = 300, Border1 = Color3.fromRGB(245, 248, 255), Border2 = Color3.fromRGB(255, 215, 110), Description = "Pearl white and gold divine halo border." },
+    { Id = "cyber_phantom_frame",    Name = "CYBER PHANTOM FRAME",    Rarity = "EPIC",      Price = 300, Border1 = Color3.fromRGB(0, 235, 255),   Border2 = Color3.fromRGB(245, 45, 195),  Description = "Cyan and magenta neon circuit lines." },
+    { Id = "galaxy_portal_frame",    Name = "GALAXY PORTAL FRAME",    Rarity = "MYTHIC",    Price = 300, Border1 = Color3.fromRGB(120, 40, 240),  Border2 = Color3.fromRGB(85, 215, 255),  Description = "Cosmic purple portal with orbiting stars." },
+    { Id = "diamond_sovereign_frame",Name = "DIAMOND SOVEREIGN FRAME",Rarity = "LEGENDARY", Price = 300, Border1 = Color3.fromRGB(215, 228, 245), Border2 = Color3.fromRGB(145, 235, 255), Description = "Platinum bevel with diamond sparkle." }
+}
+
+for _, fr in ipairs(NEW_FRAMES) do
+    if not Z100.Catalog.ProfileFrameMap[fr.Id] then
+        table.insert(Z100.Catalog.ProfileFrames, fr)
+        Z100.Catalog.ProfileFrameMap[fr.Id] = fr
+    end
+end
+
+-- ========================================================================= --
+-- [2] THEME ANIMATION ENGINE: infinity_cosmic_emperor (5-Layer Background)
+-- ========================================================================= --
+local ActiveThemeCleanups = setmetatable({}, { __mode = "k" })
+
+local function cleanupThemeHost(host)
+    if ActiveThemeCleanups[host] then
+        pcall(ActiveThemeCleanups[host])
+        ActiveThemeCleanups[host] = nil
+    end
+end
+
+local function applyInfinityCosmicEmperor(host, theme)
+    if not host or not host:IsA("GuiObject") then return end
+    cleanupThemeHost(host)
+
+    local C = theme.Colors or INFINITY_THEME.Colors
+    local conns, tweens, created = {}, {}, {}
+
+    local oldLayer = host:FindFirstChild("InfinityCosmicBgLayer")
+    if oldLayer then oldLayer:Destroy() end
+
+    -- Layer 1: Deep Black & Dark Purple Gradient
+    host.BackgroundColor3 = C.Bg1
+    local bgGrad = host:FindFirstChild("InfinityBgGrad") or Instance.new("UIGradient")
+    bgGrad.Name = "InfinityBgGrad"
+    bgGrad.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, C.Bg1),
+        ColorSequenceKeypoint.new(0.55, C.Bg2),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(8, 22, 48))
+    })
+    bgGrad.Rotation = 35
+    bgGrad.Parent = host
+    table.insert(created, bgGrad)
+
+    local bgLayer = Instance.new("Frame")
+    bgLayer.Name = "InfinityCosmicBgLayer"
+    bgLayer.Size = UDim2.new(1, 0, 1, 0)
+    bgLayer.BackgroundTransparency = 1
+    bgLayer.ClipsDescendants = true
+    bgLayer.ZIndex = math.max(1, host.ZIndex)
+    bgLayer.Parent = host
+    table.insert(created, bgLayer)
+
+    -- Layer 2 & 5: Subtle Cosmic Nebula Glow + Radial Avatar Spotlight
+    local spotlight = Instance.new("Frame", bgLayer)
+    spotlight.Name = "AvatarSpotlight"
+    spotlight.AnchorPoint = Vector2.new(0.5, 0.5)
+    spotlight.Position = UDim2.new(0.22, 0, 0.25, 0)
+    spotlight.Size = UDim2.new(0, 220, 0, 220)
+    spotlight.BackgroundColor3 = C.Accent
+    spotlight.BackgroundTransparency = 0.86
+    Instance.new("UICorner", spotlight).CornerRadius = UDim.new(1, 0)
+
+    -- Triple-Layer Animated Profile Border
+    local bOuter = Instance.new("UIStroke", host)
+    bOuter.Name = "InfinityBorderOuter"
+    bOuter.Color = C.Accent
+    bOuter.Thickness = 2.4
+    table.insert(created, bOuter)
+
+    local bMidFrame = Instance.new("Frame", bgLayer)
+    bMidFrame.Size = UDim2.new(1, -6, 1, -6)
+    bMidFrame.Position = UDim2.new(0, 3, 0, 3)
+    bMidFrame.BackgroundTransparency = 1
+    Instance.new("UICorner", bMidFrame).CornerRadius = UDim.new(0, 14)
+    local bMid = Instance.new("UIStroke", bMidFrame)
+    bMid.Color = C.Border2
+    bMid.Thickness = 1.4
+    local bMidGrad = Instance.new("UIGradient", bMid)
+    bMidGrad.Color = ColorSequence.new(C.Border2, C.Accent, C.Border1)
+
+    local bInnerFrame = Instance.new("Frame", bgLayer)
+    bInnerFrame.Size = UDim2.new(1, -12, 1, -12)
+    bInnerFrame.Position = UDim2.new(0, 6, 0, 6)
+    bInnerFrame.BackgroundTransparency = 1
+    Instance.new("UICorner", bInnerFrame).CornerRadius = UDim.new(0, 12)
+    local bInner = Instance.new("UIStroke", bInnerFrame)
+    bInner.Color = C.Border1
+    bInner.Thickness = 0.9
+    bInner.Transparency = 0.45
+
+    -- Layer 3: Pooled Floating Star Particles (12 mobile-friendly pooled dots)
+    local stars = {}
+    for i = 1, 12 do
+        local s = Instance.new("Frame", bgLayer)
+        s.Name = "CosmicStar_" .. i
+        local sz = (i % 3 == 0) and 4 or 2
+        s.Size = UDim2.new(0, sz, 0, sz)
+        s.BackgroundColor3 = (i % 4 == 0) and C.Border2 or C.Sparkle
+        s.BackgroundTransparency = 0.25
+        Instance.new("UICorner", s).CornerRadius = UDim.new(1, 0)
+        table.insert(stars, {
+            Obj = s,
+            BaseX = (i * 0.082) % 0.95,
+            Y = (i * 0.14) % 0.95,
+            Speed = 0.025 + (i % 3) * 0.01,
+            Phase = i * 0.9
+        })
+    end
+
+    -- Layer 4: Rare Shooting Star / Light Streak (Pooled single object)
+    local streak = Instance.new("Frame", bgLayer)
+    streak.Name = "LightStreak"
+    streak.Size = UDim2.new(0, 75, 0, 2)
+    streak.Position = UDim2.new(-0.2, 0, 0.18, 0)
+    streak.Rotation = 16
+    streak.BackgroundColor3 = C.Border2
+    streak.BackgroundTransparency = 1
+    streak.BorderSizePixel = 0
+
+    -- Gentle Breathing Border & Spotlight Tweens
+    local breathTw = TweenService:Create(bOuter, TweenInfo.new(2.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
+        Transparency = 0.55
+    })
+    breathTw:Play()
+    table.insert(tweens, breathTw)
+
+    local spotTw = TweenService:Create(spotlight, TweenInfo.new(3.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
+        BackgroundTransparency = 0.93
+    })
+    spotTw:Play()
+    table.insert(tweens, spotTw)
+
+    -- Throttled ~30 FPS Loop for Smooth Background Movement & Stars
+    local accum, totalT, nextStreak = 0, 0, 4.5
+    local hb = RunService.Heartbeat:Connect(function(dt)
+        if not host or not host.Parent or not bgLayer.Parent then
+            cleanupThemeHost(host)
+            return
+        end
+        accum += dt
+        if accum < 0.033 then return end
+        local step = accum
+        accum = 0
+        totalT += step
+
+        bgGrad.Rotation = (35 + math.sin(totalT * 0.35) * 22) % 360
+        bMidGrad.Rotation = (totalT * 36) % 360
+
+        for _, st in ipairs(stars) do
+            st.Y -= st.Speed * step
+            if st.Y < -0.04 then st.Y = 1.03 end
+            st.Obj.Position = UDim2.new(st.BaseX + math.sin(totalT * 1.2 + st.Phase) * 0.012, 0, st.Y, 0)
+            st.Obj.BackgroundTransparency = 0.2 + (math.sin(totalT * 4 + st.Phase) * 0.5 + 0.5) * 0.72
+        end
+
+        if totalT >= nextStreak then
+            nextStreak = totalT + math.random(7, 13)
+            streak.Position = UDim2.new(-0.15, 0, math.random(12, 65) / 100, 0)
+            streak.BackgroundTransparency = 0.25
+            TweenService:Create(streak, TweenInfo.new(0.85, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                Position = UDim2.new(1.15, 0, streak.Position.Y.Scale + 0.18, 0),
+                BackgroundTransparency = 1
+            }):Play()
+        end
+    end)
+    table.insert(conns, hb)
+
+    table.insert(conns, host.AncestryChanged:Connect(function(_, p)
+        if not p then cleanupThemeHost(host) end
+    end))
+
+    ActiveThemeCleanups[host] = function()
+        for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+        for _, tw in ipairs(tweens) do pcall(function() tw:Cancel() end) end
+        for _, o in ipairs(created) do if o and o.Parent then o:Destroy() end end
+    end
+end
+
+local _origApplyProfileFX = Z100.Anim.ApplyFullProfileEffects
+Z100.Anim.ApplyFullProfileEffects = function(host, themeIdOrObj, ...)
+    local resolved = (type(themeIdOrObj) == "table") and themeIdOrObj or Z100.Catalog.ResolveProfileTheme(themeIdOrObj)
+    if resolved and (resolved.Id == "infinity_god_emperor" or resolved.AnimStyle == "infinity_cosmic_emperor") then
+        applyInfinityCosmicEmperor(host, resolved)
+        return
+    else
+        cleanupThemeHost(host)
+    end
+    if type(_origApplyProfileFX) == "function" then
+        return _origApplyProfileFX(host, themeIdOrObj, ...)
+    end
+end
+
+-- ========================================================================= --
+-- [3] 3D SIGNATURE DECORATION: vip_infinity_god (R6 & R15, Zero Avatar Mod)
+-- ========================================================================= --
+local Active3DAuras = {}
+
+local function makeP(parent, name, shape, size, col, mat, trans)
+    local p = Instance.new("Part")
+    p.Name = name
+    p.Shape = shape or Enum.PartType.Block
+    p.Size = size
+    p.Color = col
+    p.Material = mat or Enum.Material.Metal
+    p.Transparency = trans or 0
+    p.CanCollide = false; p.CanTouch = false; p.CanQuery = false
+    p.Massless = true; p.CastShadow = false
+    p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
+    p.Parent = parent
+    return p
+end
+
+local function makeW(parent, name, size, col, mat, trans)
+    local w = Instance.new("WedgePart")
+    w.Name = name; w.Size = size; w.Color = col
+    w.Material = mat or Enum.Material.SmoothPlastic
+    w.Transparency = trans or 0
+    w.CanCollide = false; w.CanTouch = false; w.CanQuery = false
+    w.Massless = true; w.CastShadow = false
+    w.TopSurface = Enum.SurfaceType.Smooth; w.BottomSurface = Enum.SurfaceType.Smooth
+    w.Parent = parent
+    return w
+end
+
+local function weldP(p0, p1, c0)
+    p1.CFrame = p0.CFrame * (c0 or CFrame.new())
+    local w = Instance.new("Weld")
+    w.Part0 = p0; w.Part1 = p1; w.C0 = c0 or CFrame.new(); w.Parent = p1
+    return w
+end
+
+local function motorP(parent, name, p0, p1, c0)
+    p1.CFrame = p0.CFrame * (c0 or CFrame.new())
+    local m = Instance.new("Motor6D")
+    m.Name = name; m.Part0 = p0; m.Part1 = p1; m.C0 = c0 or CFrame.new(); m.Parent = parent
+    return m
+end
+
+local function buildOrbitalRing(parent, axis, name, radius, thick, segs, col, mat)
+    local step = (2 * math.pi) / segs
+    local chord = 2 * radius * math.sin(step * 0.5) + 0.03
+    for i = 1, segs do
+        local ang = (i - 1) * step
+        local seg = makeP(parent, name .. "_" .. i, Enum.PartType.Block, Vector3.new(thick, chord, thick), col, mat, 0.08)
+        weldP(axis, seg, CFrame.Angles(0, 0, ang) * CFrame.new(radius, 0, 0))
+    end
+end
+
+function Z100.FX.Renderers.vip_infinity_god(character, isPreview)
+    if not character then return nil end
+    if Active3DAuras[character] then Active3DAuras[character].Cleanup() end
+
+    local backRef = character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso") or character:FindFirstChild("HumanoidRootPart")
+    if not backRef then return nil end
+
+    local C = INFINITY_DECO.Colors
+    local model = Instance.new("Model", character)
+    model.Name = isPreview and "Z100_Preview_InfinityGod" or "Z100_InfinityCelestialGod"
+    local rigF = Instance.new("Folder", model); rigF.Name = "Motors"
+
+    -- Dedicated Floating Anchor Behind Character
+    local anchor = makeP(model, "Anchor", Enum.PartType.Ball, Vector3.new(0.2, 0.2, 0.2), C.Gold, Enum.Material.Metal, 1)
+    local baseAnchorC0 = character:FindFirstChild("UpperTorso") and CFrame.new(0, 0.85, 1.9) or CFrame.new(0, 1.0, 1.9)
+    local anchorMotor = motorP(rigF, "AnchorMotor", backRef, anchor, baseAnchorC0)
+
+    -- 4.1 Floating Royal Crown (3 Main Peaks, Central Diamond Crystal, 2 Side Crystals)
+    local crownPivot = makeP(model, "CrownPivot", Enum.PartType.Ball, Vector3.new(0.15, 0.15, 0.15), C.Gold, Enum.Material.Metal, 1)
+    local crownBaseC0 = CFrame.new(0, 2.35, -1.7)
+    local crownMotor = motorP(rigF, "CrownMotor", anchor, crownPivot, crownBaseC0)
+
+    local cRing = makeP(model, "CrownBase", Enum.PartType.Cylinder, Vector3.new(0.20, 1.25, 1.25), C.Gold, Enum.Material.Metal, 0)
+    weldP(crownPivot, cRing, CFrame.Angles(0, 0, math.rad(90)))
+    local cInnerGlow = makeP(model, "CrownPurpleGlow", Enum.PartType.Cylinder, Vector3.new(0.16, 0.95, 0.95), C.Purple, Enum.Material.Neon, 0.3)
+    weldP(crownPivot, cInnerGlow, CFrame.Angles(0, 0, math.rad(90)))
+
+    for _, angDeg in ipairs({-32, 0, 32}) do
+        local h = (angDeg == 0) and 0.62 or 0.46
+        local pk = makeW(model, "CrownPeak_" .. angDeg, Vector3.new(0.11, h, 0.24), C.Gold, Enum.Material.Metal, 0)
+        weldP(crownPivot, pk, CFrame.Angles(0, math.rad(angDeg), 0) * CFrame.new(0, 0.28 + h * 0.25, -0.58) * CFrame.Angles(0, math.rad(90), 0))
+    end
+    local cDiamond = makeP(model, "CrownDiamond", Enum.PartType.Block, Vector3.new(0.26, 0.26, 0.16), C.Cyan, Enum.Material.Neon, 0)
+    weldP(crownPivot, cDiamond, CFrame.new(0, 0.22, -0.66) * CFrame.Angles(0, 0, math.rad(45)))
+    for _, s in ipairs({-1, 1}) do
+        local sCrys = makeW(model, "CrownSideCrys_" .. s, Vector3.new(0.10, 0.24, 0.10), C.Cyan, Enum.Material.Neon, 0)
+        weldP(crownPivot, sCrys, CFrame.new(s * 0.42, 0.18, -0.48))
+    end
+
+    -- 4.2 Three Orbital Rings (Outer Gold CW, Middle Cyan CCW, Inner Purple Tilted)
+    local rOutAx = makeP(model, "OuterRingAxis", Enum.PartType.Ball, Vector3.new(0.1, 0.1, 0.1), C.Gold, Enum.Material.Metal, 1)
+    local rOutM = motorP(rigF, "OuterRingM", anchor, rOutAx, CFrame.new())
+    buildOrbitalRing(model, rOutAx, "OuterGoldRing", 3.25, 0.13, 24, C.Gold, Enum.Material.Metal)
+
+    local rMidAx = makeP(model, "MidRingAxis", Enum.PartType.Ball, Vector3.new(0.1, 0.1, 0.1), C.Cyan, Enum.Material.Neon, 1)
+    local rMidM = motorP(rigF, "MidRingM", anchor, rMidAx, CFrame.new())
+    buildOrbitalRing(model, rMidAx, "MidCyanRing", 2.48, 0.10, 20, C.Cyan, Enum.Material.Neon)
+
+    local rInAx = makeP(model, "InRingAxis", Enum.PartType.Ball, Vector3.new(0.1, 0.1, 0.1), C.Purple, Enum.Material.Neon, 1)
+    local rInM = motorP(rigF, "InRingM", anchor, rInAx, CFrame.new())
+    buildOrbitalRing(model, rInAx, "InPurpleRing", 1.72, 0.08, 18, C.Purple, Enum.Material.Neon)
+
+    -- 4.3 Infinity Energy Orb (Cyan Center, Purple Shell, Gold Core)
+    local orbShell = makeP(model, "InfinityOrbShell", Enum.PartType.Ball, Vector3.new(0.92, 0.92, 0.92), C.Purple, Enum.Material.Glass, 0.35)
+    weldP(anchor, orbShell)
+    local orbCyan = makeP(model, "InfinityOrbCyan", Enum.PartType.Ball, Vector3.new(0.62, 0.62, 0.62), C.Cyan, Enum.Material.Neon, 0.15)
+    weldP(orbShell, orbCyan)
+    local orbGold = makeP(model, "InfinityOrbGold", Enum.PartType.Ball, Vector3.new(0.32, 0.32, 0.32), C.Gold, Enum.Material.Neon, 0)
+    weldP(orbShell, orbGold)
+
+    local orbLight = Instance.new("PointLight", orbShell)
+    orbLight.Color = C.Cyan; orbLight.Range = 13; orbLight.Brightness = 1.6
+
+    -- 4.4 Asymmetric Celestial Wings (Left: Purple+Cyan, Right: Gold+Cyan)
+    local wingMotors = {}
+    for _, s in ipairs({-1, 1}) do
+        local wp = makeP(model, "WingPivot_" .. s, Enum.PartType.Ball, Vector3.new(0.15, 0.15, 0.15), C.Gold, Enum.Material.Metal, 1)
+        local wBaseC0 = CFrame.new(s * 0.65, 0.25, 0.15)
+        local wm = motorP(rigF, "WingMotor_" .. s, anchor, wp, wBaseC0)
+        table.insert(wingMotors, { Motor = wm, BaseC0 = wBaseC0, Sign = s })
+
+        local primaryCol = (s == -1) and C.Purple or C.Gold
+        for i = 1, 5 do
+            local frac = (i - 1) / 4
+            local fLen = 3.25 - frac * 1.1
+            local fW = 0.48 - frac * 0.08
+            local cf = CFrame.new(s * (0.65 + frac * 0.5), 0.7 - frac * 1.15, 0.15)
+                * CFrame.Angles(0, math.rad(s * -16), math.rad(s * (-42 - frac * 55)))
+                * CFrame.new(0, fLen * 0.42, 0)
+
+            local feather = makeW(model, "WingFeather_" .. s .. "_" .. i, Vector3.new(0.08, fLen, fW), primaryCol, Enum.Material.SmoothPlastic, 0.08)
+            weldP(wp, feather, cf)
+            local edge = makeP(model, "WingEdge_" .. s .. "_" .. i, Enum.PartType.Block, Vector3.new(0.10, fLen * 0.92, 0.06), C.Cyan, Enum.Material.Neon, 0.1)
+            weldP(feather, edge, CFrame.new(0, 0, -fW * 0.46))
+        end
+    end
+
+    -- 4.5 10 Floating Crystals (Alternating Gold, Purple, Cyan)
+    local crystals = {}
+    local cPalette = { C.Gold, C.Purple, C.Cyan }
+    for i = 1, 10 do
+        local cr = makeW(model, "Crystal_" .. i, Vector3.new(0.22, 0.54, 0.22), cPalette[(i % 3) + 1], Enum.Material.Glass, 0.12)
+        local cm = motorP(rigF, "CrystalM_" .. i, anchor, cr, CFrame.new())
+        table.insert(crystals, {
+            Motor = cm, Part = cr,
+            Phase = (i / 10) * math.pi * 2,
+            Radius = 3.5 + (i % 3) * 0.35,
+            Height = -0.8 + (i % 4) * 0.55
+        })
+    end
+
+    -- Subtle Upward Stardust
+    local dust = Instance.new("ParticleEmitter", orbShell)
+    dust.Texture = "rbxassetid://243660364"
+    dust.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, C.Gold), ColorSequenceKeypoint.new(0.5, C.Purple), ColorSequenceKeypoint.new(1, C.Cyan) })
+    dust.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.14), NumberSequenceKeypoint.new(1, 0) })
+    dust.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+    dust.Rate = 10; dust.Speed = NumberRange.new(0.8, 2.0); dust.Lifetime = NumberRange.new(0.7, 1.3)
+    dust.SpreadAngle = Vector2.new(180, 180); dust.LightEmission = 1
+
+    -- Power & Rare Cinematic Sequence
+    local powerT, elapsed, nextRare = 0, 0, math.random(30, 45)
+    local function triggerPower()
+        powerT = 2.6
+        dust:Emit(28)
+        local wave = makeP(model, "InfinityShockwave", Enum.PartType.Cylinder, Vector3.new(0.14, 1.8, 1.8), C.Gold, Enum.Material.Neon, 0.15)
+        weldP(anchor, wave, CFrame.Angles(0, math.rad(90), 0))
+        local tw = TweenService:Create(wave, TweenInfo.new(0.95, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+            Size = Vector3.new(0.06, 15, 15), Transparency = 1
+        })
+        tw:Play()
+        tw.Completed:Connect(function() if wave and wave.Parent then wave:Destroy() end end)
+    end
+
+    local aOut, aMid, aIn = 0, 0, 0
+    local conn
+    local function cleanup()
+        if conn then conn:Disconnect(); conn = nil end
+        if model and model.Parent then model:Destroy() end
+        Active3DAuras[character] = nil
+    end
+
+    conn = RunService.RenderStepped:Connect(function(dt)
+        if not model or not model.Parent or not backRef or not backRef.Parent then cleanup(); return end
+        elapsed += dt
+        if elapsed >= nextRare and powerT <= 0 then
+            nextRare = elapsed + math.random(30, 45)
+            triggerPower()
+        end
+
+        local pCurve = 0
+        if powerT > 0 then
+            powerT = math.max(0, powerT - dt)
+            pCurve = math.sin((powerT / 2.6) * math.pi)
+        end
+        local spd = 1 + pCurve * 3.5
+
+        anchorMotor.C0 = baseAnchorC0 * CFrame.new(0, math.sin(elapsed * 1.9) * 0.12, 0)
+        crownMotor.C0  = crownBaseC0 * CFrame.new(0, math.sin(elapsed * 2.4) * 0.14, 0) * CFrame.Angles(0, math.rad(math.sin(elapsed * 1.1) * 12), 0)
+
+        aOut = (aOut - dt * 34 * spd) % 360
+        aMid = (aMid + dt * 52 * spd) % 360
+        aIn  = (aIn  + dt * 28 * spd) % 360
+        rOutM.C0 = CFrame.Angles(0, 0, math.rad(aOut))
+        rMidM.C0 = CFrame.Angles(0, 0, math.rad(aMid))
+        rInM.C0  = CFrame.Angles(math.rad(math.sin(elapsed * 1.5) * 28), 0, math.rad(aIn))
+
+        local oScale = 0.92 + math.sin(elapsed * 2.8) * 0.08 + pCurve * 0.24
+        orbShell.Size = Vector3.new(oScale, oScale, oScale)
+        orbLight.Brightness = 1.6 + math.sin(elapsed * 2.8) * 0.35 + pCurve * 2.0
+
+        local wYaw = 14 + math.sin(elapsed * 2.0) * 7 - pCurve * 26
+        for _, wm in ipairs(wingMotors) do
+            wm.Motor.C0 = wm.BaseC0 * CFrame.Angles(0, math.rad(wm.Sign * wYaw), 0)
+        end
+
+        for _, cr in ipairs(crystals) do
+            local ang = cr.Phase + elapsed * 0.75 * spd
+            local r = cr.Radius + pCurve * 0.75
+            cr.Motor.C0 = CFrame.new(math.cos(ang) * r, cr.Height + math.sin(elapsed * 2 + cr.Phase) * 0.16, math.sin(ang) * 0.4) * CFrame.Angles(elapsed * 1.6, elapsed * 1.1, 0)
+        end
+    end)
+
+    Active3DAuras[character] = { Model = model, TriggerPower = triggerPower, Cleanup = cleanup }
+    return Active3DAuras[character]
+end
+
+local _origApplyDeco = Z100.Anim.ApplyAvatarDecoration
+Z100.Anim.ApplyAvatarDecoration = function(character, decoId, isPreview, ...)
+    if decoId == "infinity_celestial_god_aura" or decoId == "vip_infinity_god" then
+        return Z100.FX.Renderers.vip_infinity_god(character, isPreview)
+    else
+        if Active3DAuras[character] then Active3DAuras[character].Cleanup() end
+    end
+    if type(_origApplyDeco) == "function" then
+        return _origApplyDeco(character, decoId, isPreview, ...)
+    end
+end
+
+-- ========================================================================= --
+-- [4] ULTIMATE PROFILE PAGE UI & CUSTOMIZATION STUDIO (Responsive)
+-- ========================================================================= --
+local function addHoverScale(btn, scaleTarget)
+    local sc = btn:FindFirstChildOfClass("UIScale") or Instance.new("UIScale", btn)
+    btn.MouseEnter:Connect(function()
+        TweenService:Create(sc, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = scaleTarget or 1.03 }):Play()
+    end)
+    btn.MouseLeave:Connect(function()
+        TweenService:Create(sc, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
+    end)
+    btn.MouseButton1Down:Connect(function()
+        TweenService:Create(sc, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 0.96 }):Play()
+    end)
+    btn.MouseButton1Up:Connect(function()
+        TweenService:Create(sc, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
+    end)
+end
+
+-- Helper: Smooth Number Counter Transition
+local function animateStatNumber(label, targetNum)
+    local startNum = tonumber(label.Text) or 0
+    if startNum == targetNum then label.Text = tostring(targetNum); return end
+    task.spawn(function()
+        for step = 1, 12 do
+            if not label or not label.Parent then return end
+            local val = math.floor(startNum + (targetNum - startNum) * (step / 12))
+            label.Text = tostring(val)
+            task.wait(0.02)
+        end
+        if label and label.Parent then label.Text = tostring(targetNum) end
+    end)
+end
+
+-- Redesigned Ultimate Profile Renderer (Integrates with Z100.Screens.RenderProfile)
+function Z100.Screens.RenderUltimateProfile(container, profileData, isOwnProfile, callbacks)
+    if not container then return end
+    container:ClearAllChildren()
+
+    local activeThemeId = Z100.State.PreviewTheme or (profileData and profileData.Theme) or "infinity_god_emperor"
+    local activeFrameId = Z100.State.PreviewFrame or (profileData and profileData.Frame) or "infinity_gold_frame"
+    local theme = Z100.Catalog.ResolveProfileTheme(activeThemeId)
+    local frameSpec = Z100.Catalog.ProfileFrameMap[activeFrameId] or NEW_FRAMES[1]
+    local C = theme.Colors or INFINITY_THEME.Colors
+
+    local vpSize = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+    local isMobile = vpSize.X < 680
+
+    -- Apply Full-Page 5-Layer Theme & Triple Border
+    Z100.Anim.ApplyFullProfileEffects(container, theme)
+
+    local scroll = Instance.new("ScrollingFrame", container)
+    scroll.Name = "UltimateProfileScroll"
+    scroll.Size = UDim2.new(1, -16, 1, -16)
+    scroll.Position = UDim2.new(0, 8, 0, 8)
+    scroll.BackgroundTransparency = 1
+    scroll.ScrollBarThickness = 4
+    scroll.ScrollBarImageColor3 = C.Border2
+    scroll.ZIndex = 3
+    scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+
+    local list = Instance.new("UIListLayout", scroll)
+    list.Padding = UDim.new(0, 10)
+    list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+
+    -- ===================================================================== --
+    -- PART 2 & 3: PREMIUM HERO HEADER + 3-LAYER AVATAR SHOWCASE
+    -- ===================================================================== --
+    local hero = Instance.new("Frame", scroll)
+    hero.Name = "HeroCard"
+    hero.Size = UDim2.new(0.96, 0, 0, isMobile and 245 or 158)
+    hero.BackgroundColor3 = C.Card
+    hero.BackgroundTransparency = 0.14
+    Instance.new("UICorner", hero).CornerRadius = UDim.new(0, 16)
+    local heroStroke = Instance.new("UIStroke", hero)
+    heroStroke.Color = frameSpec.Border1
+    heroStroke.Thickness = 1.6
+
+    -- 3-Layer Avatar Frame + Story Ring + 4 Corner Diamonds
+    local avWrap = Instance.new("Frame", hero)
+    avWrap.Size = UDim2.new(0, 104, 0, 104)
+    avWrap.Position = isMobile and UDim2.new(0.5, -52, 0, 14) or UDim2.new(0, 18, 0.5, -52)
+    avWrap.BackgroundColor3 = Color3.fromRGB(8, 6, 18)
+    Instance.new("UICorner", avWrap).CornerRadius = UDim.new(1, 0)
+
+    local avRing = Instance.new("UIStroke", avWrap)
+    avRing.Color = profileData.HasStory and C.Border2 or frameSpec.Border2
+    avRing.Thickness = profileData.HasStory and 3.0 or 2.0
+
+    local avImg = Instance.new("ImageLabel", avWrap)
+    avImg.Size = UDim2.new(1, -8, 1, -8)
+    avImg.Position = UDim2.new(0, 4, 0, 4)
+    avImg.BackgroundTransparency = 1
+    avImg.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(profileData.UserId or LocalPlayer.UserId) .. "&w=150&h=150"
+    Instance.new("UICorner", avImg).CornerRadius = UDim.new(1, 0)
+
+    -- 4 Small Corner Diamonds around Avatar Frame
+    for _, offset in ipairs({{-4, -4}, {100, -4}, {-4, 100}, {100, 100}}) do
+        local dm = Instance.new("Frame", avWrap)
+        dm.Size = UDim2.new(0, 8, 0, 8)
+        dm.Position = UDim2.new(0, offset[1], 0, offset[2])
+        dm.Rotation = 45
+        dm.BackgroundColor3 = C.Border1
+        dm.BorderSizePixel = 0
+    end
+
+    -- Online / Offline Indicator Dot
+    local statusDot = Instance.new("Frame", avWrap)
+    statusDot.Size = UDim2.new(0, 16, 0, 16)
+    statusDot.Position = UDim2.new(1, -18, 1, -18)
+    statusDot.BackgroundColor3 = profileData.IsOnline and Color3.fromRGB(55, 245, 145) or Color3.fromRGB(120, 125, 138)
+    Instance.new("UICorner", statusDot).CornerRadius = UDim.new(1, 0)
+    Instance.new("UIStroke", statusDot).Thickness = 2
+
+    -- Identity Info Area (Display Name, Username, UserId, Badges)
+    local infoBox = Instance.new("Frame", hero)
+    infoBox.BackgroundTransparency = 1
+    infoBox.Size = isMobile and UDim2.new(1, -24, 0, 110) or UDim2.new(1, -145, 1, -20)
+    infoBox.Position = isMobile and UDim2.new(0, 12, 0, 126) or UDim2.new(0, 136, 0, 10)
+
+    local dName = Instance.new("TextLabel", infoBox)
+    dName.Size = UDim2.new(1, 0, 0, 26)
+    dName.BackgroundTransparency = 1
+    dName.Text = tostring(profileData.DisplayName or LocalPlayer.DisplayName)
+    dName.Font = Enum.Font.GothamBlack
+    dName.TextSize = 18
+    dName.TextColor3 = C.Text
+    dName.TextXAlignment = isMobile and Enum.TextXAlignment.Center or Enum.TextXAlignment.Left
+
+    local uName = Instance.new("TextLabel", infoBox)
+    uName.Size = UDim2.new(1, 0, 0, 18)
+    uName.Position = UDim2.new(0, 0, 0, 26)
+    uName.BackgroundTransparency = 1
+    uName.Text = "@" .. tostring(profileData.Username or LocalPlayer.Name) .. "  •  ID: " .. tostring(profileData.UserId or LocalPlayer.UserId)
+    uName.Font = Enum.Font.GothamBold
+    uName.TextSize = 10
+    uName.TextColor3 = C.Muted
+    uName.TextXAlignment = isMobile and Enum.TextXAlignment.Center or Enum.TextXAlignment.Left
+
+    -- Badges Row (Only renders real badges present in profileData)
+    local bRow = Instance.new("Frame", infoBox)
+    bRow.Size = UDim2.new(1, 0, 0, 24)
+    bRow.Position = UDim2.new(0, 0, 0, 50)
+    bRow.BackgroundTransparency = 1
+    local bLay = Instance.new("UIListLayout", bRow)
+    bLay.FillDirection = Enum.FillDirection.Horizontal
+    bLay.Padding = UDim.new(0, 6)
+    bLay.HorizontalAlignment = isMobile and Enum.HorizontalAlignment.Center or Enum.HorizontalAlignment.Left
+
+    for _, badgeText in ipairs(profileData.Badges or {}) do
+        local chip = Instance.new("TextLabel", bRow)
+        chip.Size = UDim2.new(0, 78, 0, 22)
+        chip.BackgroundColor3 = Color3.fromRGB(32, 18, 62)
+        chip.Text = tostring(badgeText)
+        chip.Font = Enum.Font.GothamBlack
+        chip.TextSize = 9
+        chip.TextColor3 = C.Border1
+        Instance.new("UICorner", chip).CornerRadius = UDim.new(0, 6)
+    end
+
+    -- ===================================================================== --
+    -- PART 7: STATS CARDS (FOLLOWERS | FOLLOWING | MUTUALS)
+    -- ===================================================================== --
+    local statsRow = Instance.new("Frame", scroll)
+    statsRow.Size = UDim2.new(0.96, 0, 0, 64)
+    statsRow.BackgroundTransparency = 1
+
+    local statsItems = {
+        { Title = "FOLLOWERS", Count = profileData.Followers or 0, Cb = callbacks and callbacks.OnFollowers },
+        { Title = "FOLLOWING", Count = profileData.Following or 0, Cb = callbacks and callbacks.OnFollowing },
+        { Title = "MUTUALS",   Count = profileData.Mutuals or 0,   Cb = callbacks and callbacks.OnMutuals }
+    }
+    for i, st in ipairs(statsItems) do
+        local sBtn = Instance.new("TextButton", statsRow)
+        sBtn.Size = UDim2.new(0.32, 0, 1, 0)
+        sBtn.Position = UDim2.new((i - 1) * 0.34, 0, 0, 0)
+        sBtn.BackgroundColor3 = C.Card
+        sBtn.BackgroundTransparency = 0.14
+        sBtn.Text = ""
+        Instance.new("UICorner", sBtn).CornerRadius = UDim.new(0, 12)
+        local ss = Instance.new("UIStroke", sBtn); ss.Color = C.Accent; ss.Transparency = 0.45
+
+        local numL = Instance.new("TextLabel", sBtn)
+        numL.Size = UDim2.new(1, 0, 0, 28); numL.Position = UDim2.new(0, 0, 0, 8); numL.BackgroundTransparency = 1
+        numL.Font = Enum.Font.GothamBlack; numL.TextSize = 18; numL.TextColor3 = C.Border2
+        animateStatNumber(numL, st.Count)
+
+        local tL = Instance.new("TextLabel", sBtn)
+        tL.Size = UDim2.new(1, 0, 0, 16); tL.Position = UDim2.new(0, 0, 0, 38); tL.BackgroundTransparency = 1
+        tL.Text = st.Title; tL.Font = Enum.Font.GothamBold; tL.TextSize = 9; tL.TextColor3 = C.Muted
+
+        addHoverScale(sBtn, 1.03)
+        sBtn.MouseButton1Click:Connect(function() if st.Cb then st.Cb() end end)
+    end
+
+    -- ===================================================================== --
+    -- PART 8: SOCIAL ACTION BUTTONS
+    -- ===================================================================== --
+    local actRow = Instance.new("Frame", scroll)
+    actRow.Size = UDim2.new(0.96, 0, 0, 36)
+    actRow.BackgroundTransparency = 1
+    local actLay = Instance.new("UIListLayout", actRow)
+    actLay.FillDirection = Enum.FillDirection.Horizontal
+    actLay.Padding = UDim.new(0, 8)
+    actLay.HorizontalAlignment = Enum.HorizontalAlignment.Center
+
+    local actions = isOwnProfile and {
+        { Text = "✏️ EDIT PROFILE", Col = C.Button, Cb = callbacks and callbacks.OnEdit },
+        { Text = "✨ CUSTOMIZE",    Col = C.Accent, Cb = callbacks and callbacks.OnCustomize },
+        { Text = "📩 REQUESTS",     Col = Color3.fromRGB(35, 32, 58), Cb = callbacks and callbacks.OnRequests }
+    } or {
+        { Text = profileData.FollowState or "➕ FOLLOW", Col = C.Accent, Cb = callbacks and callbacks.OnFollow },
+        { Text = "💬 MESSAGE", Col = C.Button, Cb = callbacks and callbacks.OnMessage },
+        { Text = "🚫 BLOCK",   Col = Color3.fromRGB(85, 25, 38), Cb = callbacks and callbacks.OnBlock }
+    }
+
+    for _, act in ipairs(actions) do
+        local b = Instance.new("TextButton", actRow)
+        b.Size = UDim2.new(1 / #actions, -6, 1, 0)
+        b.BackgroundColor3 = act.Col
+        b.Text = act.Text
+        b.Font = Enum.Font.GothamBlack
+        b.TextSize = 10
+        b.TextColor3 = C.Text
+        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 10)
+        addHoverScale(b, 1.03)
+        b.MouseButton1Click:Connect(function() if act.Cb then act.Cb() end end)
+    end
+
+    -- ===================================================================== --
+    -- PART 6: ABOUT ME / BIO GLASSMORPHISM CARD (Clean Empty State)
+    -- ===================================================================== --
+    local bioCard = Instance.new("Frame", scroll)
+    bioCard.Size = UDim2.new(0.96, 0, 0, 0)
+    bioCard.AutomaticSize = Enum.AutomaticSize.Y
+    bioCard.BackgroundColor3 = C.Card
+    bioCard.BackgroundTransparency = 0.16
+    Instance.new("UICorner", bioCard).CornerRadius = UDim.new(0, 12)
+    local bStroke = Instance.new("UIStroke", bioCard); bStroke.Color = C.Border2; bStroke.Transparency = 0.55
+
+    local bioPad = Instance.new("UIPadding", bioCard)
+    bioPad.PaddingTop = UDim.new(0, 10); bioPad.PaddingBottom = UDim.new(0, 10)
+    bioPad.PaddingLeft = UDim.new(0, 12); bioPad.PaddingRight = UDim.new(0, 12)
+
+    local bioHeader = Instance.new("TextLabel", bioCard)
+    bioHeader.Size = UDim2.new(1, 0, 0, 16); bioHeader.BackgroundTransparency = 1
+    bioHeader.Text = "✦ ABOUT ME"; bioHeader.Font = Enum.Font.GothamBlack; bioHeader.TextSize = 9; bioHeader.TextColor3 = C.Border1; bioHeader.TextXAlignment = Enum.TextXAlignment.Left
+
+    local hasBio = profileData.Bio and tostring(profileData.Bio):gsub("%s+", "") ~= ""
+    local bioText = Instance.new("TextLabel", bioCard)
+    bioText.Size = UDim2.new(1, 0, 0, 0); bioText.Position = UDim2.new(0, 0, 0, 20)
+    bioText.AutomaticSize = Enum.AutomaticSize.Y; bioText.BackgroundTransparency = 1; bioText.TextWrapped = true
+    bioText.Text = hasBio and tostring(profileData.Bio) or "No bio added yet."
+    bioText.Font = hasBio and Enum.Font.GothamMedium or Enum.Font.Gotham
+    bioText.TextSize = 11
+    bioText.TextColor3 = hasBio and C.Text or C.Muted
+    bioText.TextXAlignment = Enum.TextXAlignment.Left
+
+    -- ===================================================================== --
+    -- PART 10: LIVE GAME SHOWCASE (Only when Online & Playing)
+    -- ===================================================================== --
+    if profileData.IsOnline and profileData.PlayingGame and profileData.PlayingGame ~= "" then
+        local gameCard = Instance.new("Frame", scroll)
+        gameCard.Size = UDim2.new(0.96, 0, 0, 52)
+        gameCard.BackgroundColor3 = Color3.fromRGB(16, 36, 32)
+        gameCard.BackgroundTransparency = 0.14
+        Instance.new("UICorner", gameCard).CornerRadius = UDim.new(0, 12)
+        local gs = Instance.new("UIStroke", gameCard); gs.Color = Color3.fromRGB(55, 245, 145); gs.Transparency = 0.4
+
+        local gLbl = Instance.new("TextLabel", gameCard)
+        gLbl.Size = UDim2.new(0.68, 0, 1, 0); gLbl.Position = UDim2.new(0, 14, 0, 0); gLbl.BackgroundTransparency = 1
+        gLbl.Text = "● PLAYING: " .. tostring(profileData.PlayingGame)
+        gLbl.Font = Enum.Font.GothamBlack; gLbl.TextSize = 11; gLbl.TextColor3 = Color3.fromRGB(95, 255, 170); gLbl.TextXAlignment = Enum.TextXAlignment.Left
+
+        if profileData.CanJoinServer then
+            local joinB = Instance.new("TextButton", gameCard)
+            joinB.Size = UDim2.new(0, 92, 0, 30); joinB.Position = UDim2.new(1, -104, 0.5, -15)
+            joinB.BackgroundColor3 = Color3.fromRGB(35, 185, 115); joinB.Text = "JOIN SERVER"; joinB.Font = Enum.Font.GothamBlack; joinB.TextSize = 9; joinB.TextColor3 = Color3.fromRGB(255, 255, 255)
+            Instance.new("UICorner", joinB).CornerRadius = UDim.new(0, 8)
+            addHoverScale(joinB, 1.04)
+            joinB.MouseButton1Click:Connect(function() if callbacks and callbacks.OnJoinServer then callbacks.OnJoinServer() end end)
+        end
+    end
+
+    -- ===================================================================== --
+    -- PART 11: PROFILE QUICK NAVIGATION STRIP (STORY | MUSIC | 3D FX | THEMES | STORE)
+    -- ===================================================================== --
+    local navStrip = Instance.new("Frame", scroll)
+    navStrip.Size = UDim2.new(0.96, 0, 0, 38)
+    navStrip.BackgroundColor3 = C.Card
+    navStrip.BackgroundTransparency = 0.14
+    Instance.new("UICorner", navStrip).CornerRadius = UDim.new(0, 12)
+
+    local navTabs = { "STORY", "MUSIC", "3D FX", "THEMES", "STORE" }
+    for i, tabName in ipairs(navTabs) do
+        local nb = Instance.new("TextButton", navStrip)
+        nb.Size = UDim2.new(1 / #navTabs, -4, 1, -6)
+        nb.Position = UDim2.new((i - 1) / #navTabs, 2, 0, 3)
+        nb.BackgroundColor3 = Color3.fromRGB(26, 20, 48)
+        nb.Text = tabName
+        nb.Font = Enum.Font.GothamBlack
+        nb.TextSize = 9
+        nb.TextColor3 = C.Text
+        Instance.new("UICorner", nb).CornerRadius = UDim.new(0, 8)
+        addHoverScale(nb, 1.04)
+        nb.MouseButton1Click:Connect(function()
+            if callbacks and callbacks.OnQuickNav then callbacks.OnQuickNav(tabName) end
+        end)
+    end
+end
+
+-- ========================================================================= --
+-- [5] PROFILE CUSTOMIZATION STUDIO UI (Themes, Decorations, Frames + Filters)
+-- ========================================================================= --
+function Z100.Screens.RenderCustomizationStudio(container, profileData, onBack)
+    if not container then return end
+    container:ClearAllChildren()
+
+    local C = INFINITY_THEME.Colors
+    Z100.Anim.ApplyFullProfileEffects(container, INFINITY_THEME)
+
+    local selectedCategory = "THEMES" -- THEMES | DECORATIONS | FRAMES
+    local selectedRarity = "ALL"
+
+    local topBar = Instance.new("Frame", container)
+    topBar.Size = UDim2.new(1, -20, 0, 36); topBar.Position = UDim2.new(0, 10, 0, 10); topBar.BackgroundTransparency = 1; topBar.ZIndex = 4
+
+    local backBtn = Instance.new("TextButton", topBar)
+    backBtn.Size = UDim2.new(0, 74, 0, 30); backBtn.BackgroundColor3 = Color3.fromRGB(35, 25, 62)
+    backBtn.Text = "← BACK"; backBtn.Font = Enum.Font.GothamBlack; backBtn.TextSize = 10; backBtn.TextColor3 = C.Text
+    Instance.new("UICorner", backBtn).CornerRadius = UDim.new(0, 8)
+
+    local cancelPrevBtn = Instance.new("TextButton", topBar)
+    cancelPrevBtn.Size = UDim2.new(0, 118, 0, 30); cancelPrevBtn.Position = UDim2.new(1, -118, 0, 0)
+    cancelPrevBtn.BackgroundColor3 = Color3.fromRGB(115, 28, 48); cancelPrevBtn.Text = "RESET PREVIEW"
+    cancelPrevBtn.Font = Enum.Font.GothamBlack; cancelPrevBtn.TextSize = 9; cancelPrevBtn.TextColor3 = C.Text
+    Instance.new("UICorner", cancelPrevBtn).CornerRadius = UDim.new(0, 8)
+
+    -- Category Tabs
+    local catBar = Instance.new("Frame", container)
+    catBar.Size = UDim2.new(1, -20, 0, 32); catBar.Position = UDim2.new(0, 10, 0, 52); catBar.BackgroundTransparency = 1; catBar.ZIndex = 4
+
+    -- Rarity Filter Strip
+    local filterBar = Instance.new("ScrollingFrame", container)
+    filterBar.Size = UDim2.new(1, -20, 0, 28); filterBar.Position = UDim2.new(0, 10, 0, 90); filterBar.BackgroundTransparency = 1; filterBar.ZIndex = 4
+    filterBar.ScrollBarThickness = 0; filterBar.AutomaticCanvasSize = Enum.AutomaticSize.X; filterBar.CanvasSize = UDim2.new(0, 0, 0, 0)
+    local fLay = Instance.new("UIListLayout", filterBar); fLay.FillDirection = Enum.FillDirection.Horizontal; fLay.Padding = UDim.new(0, 6)
+
+    -- Item Grid Scroll
+    local itemScroll = Instance.new("ScrollingFrame", container)
+    itemScroll.Size = UDim2.new(1, -20, 1, -134); itemScroll.Position = UDim2.new(0, 10, 0, 124); itemScroll.BackgroundTransparency = 1; itemScroll.ZIndex = 4
+    itemScroll.ScrollBarThickness = 4; itemScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y; itemScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+    local iLay = Instance.new("UIListLayout", itemScroll); iLay.Padding = UDim.new(0, 8)
+
+    local function renderItems()
+        for _, ch in ipairs(itemScroll:GetChildren()) do if ch:IsA("Frame") then ch:Destroy() end end
+        local list = (selectedCategory == "THEMES") and Z100.Catalog.ProfileThemes
+            or (selectedCategory == "DECORATIONS") and Z100.Catalog.Decorations
+            or Z100.Catalog.ProfileFrames
+
+        for _, item in ipairs(list) do
+            local rTag = string.upper(tostring(item.Rarity or item.Tag or "COMMON"))
+            if selectedRarity == "ALL" or rTag == selectedRarity then
+                local owned = (selectedCategory == "THEMES") and Backend.OwnsTheme(item.Id)
+                    or (selectedCategory == "DECORATIONS") and Backend.OwnsDecoration(item.Id)
+                    or Backend.OwnsFrame(item.Id)
+
+                local equipped = (selectedCategory == "THEMES" and profileData.Theme == item.Id)
+                    or (selectedCategory == "DECORATIONS" and profileData.Decoration == item.Id)
+                    or (selectedCategory == "FRAMES" and profileData.Frame == item.Id)
+
+                local row = Instance.new("Frame", itemScroll)
+                row.Size = UDim2.new(1, -8, 0, 56); row.BackgroundColor3 = C.Card; row.BackgroundTransparency = 0.12
+                Instance.new("UICorner", row).CornerRadius = UDim.new(0, 10)
+                local rs = Instance.new("UIStroke", row); rs.Color = equipped and C.Border2 or C.Accent; rs.Transparency = 0.4
+
+                local titleL = Instance.new("TextLabel", row)
+                titleL.Size = UDim2.new(0.56, 0, 0, 22); titleL.Position = UDim2.new(0, 12, 0, 6); titleL.BackgroundTransparency = 1
+                titleL.Text = tostring(item.Name or item.DisplayName) .. "  [" .. rTag .. "]"
+                titleL.Font = Enum.Font.GothamBlack; titleL.TextSize = 10; titleL.TextColor3 = C.Border1; titleL.TextXAlignment = Enum.TextXAlignment.Left
+
+                local descL = Instance.new("TextLabel", row)
+                descL.Size = UDim2.new(0.56, 0, 0, 22); descL.Position = UDim2.new(0, 12, 0, 28); descL.BackgroundTransparency = 1
+                descL.Text = tostring(item.Description or "") .. " • " .. (owned and "OWNED" or ("Rs." .. tostring(item.Price or 300)))
+                descL.Font = Enum.Font.Gotham; descL.TextSize = 9; descL.TextColor3 = C.Muted; descL.TextXAlignment = Enum.TextXAlignment.Left
+
+                -- TRY PREVIEW Button (Never grants ownership)
+                local tryB = Instance.new("TextButton", row)
+                tryB.Size = UDim2.new(0, 74, 0, 28); tryB.Position = UDim2.new(1, -162, 0.5, -14)
+                tryB.BackgroundColor3 = Color3.fromRGB(45, 34, 82); tryB.Text = "TRY"; tryB.Font = Enum.Font.GothamBlack; tryB.TextSize = 9; tryB.TextColor3 = C.Border2
+                Instance.new("UICorner", tryB).CornerRadius = UDim.new(0, 8)
+                tryB.MouseButton1Click:Connect(function()
+                    if selectedCategory == "THEMES" then
+                        Z100.State.PreviewTheme = item.Id
+                        Z100.Anim.ApplyFullProfileEffects(container, item.Id)
+                    elseif selectedCategory == "DECORATIONS" then
+                        Z100.State.PreviewDecoration = item.Id
+                        if LocalPlayer.Character then Z100.Anim.ApplyAvatarDecoration(LocalPlayer.Character, item.Id, true) end
+                    else
+                        Z100.State.PreviewFrame = item.Id
+                    end
+                end)
+
+                -- EQUIP / REMOVE / LOCKED Button (Backend-Verified)
+                local eqB = Instance.new("TextButton", row)
+                eqB.Size = UDim2.new(0, 76, 0, 28); eqB.Position = UDim2.new(1, -82, 0.5, -14)
+                eqB.Font = Enum.Font.GothamBlack; eqB.TextSize = 9; eqB.TextColor3 = C.Text
+                Instance.new("UICorner", eqB).CornerRadius = UDim.new(0, 8)
+
+                if equipped then
+                    eqB.BackgroundColor3 = Color3.fromRGB(165, 38, 56); eqB.Text = "REMOVE"
+                elseif owned then
+                    eqB.BackgroundColor3 = C.Accent; eqB.Text = "EQUIP"
+                else
+                    eqB.BackgroundColor3 = Color3.fromRGB(65, 58, 82); eqB.Text = "LOCKED"
+                end
+
+                eqB.MouseButton1Click:Connect(function()
+                    if not owned then return end -- Strict server/backend ownership check
+                    if selectedCategory == "THEMES" then
+                        profileData.Theme = equipped and "default" or item.Id
+                        Z100.State.PreviewTheme = nil
+                    elseif selectedCategory == "DECORATIONS" then
+                        profileData.Decoration = equipped and "none" or item.Id
+                        Z100.State.PreviewDecoration = nil
+                        if LocalPlayer.Character then Z100.Anim.ApplyAvatarDecoration(LocalPlayer.Character, profileData.Decoration, false) end
+                    else
+                        profileData.Frame = equipped and "none" or item.Id
+                        Z100.State.PreviewFrame = nil
+                    end
+                    Backend.SaveMyProfile(profileData)
+                    renderItems()
+                end)
+            end
+        end
+    end
+
+    -- Build Category Buttons
+    for i, cat in ipairs({"THEMES", "DECORATIONS", "FRAMES"}) do
+        local cb = Instance.new("TextButton", catBar)
+        cb.Size = UDim2.new(0.32, 0, 1, 0); cb.Position = UDim2.new((i - 1) * 0.34, 0, 0, 0)
+        cb.BackgroundColor3 = (cat == selectedCategory) and C.Accent or Color3.fromRGB(28, 22, 52)
+        cb.Text = cat; cb.Font = Enum.Font.GothamBlack; cb.TextSize = 10; cb.TextColor3 = C.Text
+        Instance.new("UICorner", cb).CornerRadius = UDim.new(0, 8)
+        cb.MouseButton1Click:Connect(function()
+            selectedCategory = cat
+            renderItems()
+        end)
+    end
+
+    -- Build Rarity Filter Chips
+    for _, rar in ipairs({"ALL", "COMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC", "GOD TIER"}) do
+        local rb = Instance.new("TextButton", filterBar)
+        rb.Size = UDim2.new(0, 68, 0, 24); rb.BackgroundColor3 = Color3.fromRGB(28, 22, 52)
+        rb.Text = rar; rb.Font = Enum.Font.GothamBold; rb.TextSize = 8; rb.TextColor3 = C.Text
+        Instance.new("UICorner", rb).CornerRadius = UDim.new(0, 6)
+        rb.MouseButton1Click:Connect(function()
+            selectedRarity = rar
+            renderItems()
+        end)
+    end
+
+    cancelPrevBtn.MouseButton1Click:Connect(function()
+        Z100.State.PreviewTheme = nil
+        Z100.State.PreviewDecoration = nil
+        Z100.State.PreviewFrame = nil
+        if LocalPlayer.Character then
+            Z100.Anim.ApplyAvatarDecoration(LocalPlayer.Character, profileData.Decoration or "none", false)
+        end
+        Z100.Anim.ApplyFullProfileEffects(container, profileData.Theme or "infinity_god_emperor")
+    end)
+
+    backBtn.MouseButton1Click:Connect(function()
+        Z100.State.PreviewTheme = nil
+        Z100.State.PreviewDecoration = nil
+        Z100.State.PreviewFrame = nil
+        if onBack then onBack() end
+    end)
+
+    renderItems()
+end
+
+-- ========================================================================= --
+-- [6] STANDALONE LIVE TESTER HARNESS (Auto-Runs Only If V102.0 Not Loaded)
+-- ========================================================================= --
+if IS_STANDALONE_TEST then
+    local old = UI_PARENT:FindFirstChild("ZaynUltimateProfileTester")
+    if old then old:Destroy() end
+
+    local sg = Instance.new("ScreenGui", UI_PARENT)
+    sg.Name = "ZaynUltimateProfileTester"
+    sg.ResetOnSpawn = false
+
+    local win = Instance.new("Frame", sg)
+    win.AnchorPoint = Vector2.new(0.5, 0.5)
+    win.Position = UDim2.new(0.5, 0, 0.5, 0)
+    win.Size = UDim2.new(0, 440, 0, 430)
+    win.BackgroundColor3 = INFINITY_THEME.Colors.Bg1
+    Instance.new("UICorner", win).CornerRadius = UDim.new(0, 16)
+
+    local sampleProfile = {
+        UserId = LocalPlayer.UserId,
+        Username = LocalPlayer.Name,
+        DisplayName = LocalPlayer.DisplayName,
+        IsOnline = true,
+        PlayingGame = "Brookhaven RP",
+        CanJoinServer = false,
+        HasStory = true,
+        Bio = "Building the next-gen ZAYN SOCIAL Ultimate Infinity Experience.",
+        Followers = 1240,
+        Following = 86,
+        Mutuals = 42,
+        Badges = { "👑 GOD TIER", "🌌 INFINITY", "⚡ VIP" },
+        Theme = "infinity_god_emperor",
+        Decoration = "infinity_celestial_god_aura",
+        Frame = "infinity_gold_frame"
+    }
+
+    local function openHome()
+        Z100.Screens.RenderUltimateProfile(win, sampleProfile, true, {
+            OnCustomize = function()
+                Z100.Screens.RenderCustomizationStudio(win, sampleProfile, openHome)
+            end
+        })
+    end
+
+    openHome()
+    if LocalPlayer.Character then
+        Z100.Anim.ApplyAvatarDecoration(LocalPlayer.Character, "infinity_celestial_god_aura", true)
+    end
+end
