@@ -1,0 +1,1415 @@
+-- ============================================================================
+-- INFINITY CELESTIAL PHANTOM — GOD TIER DP DECORATION & PROFILE EFFECTS
+-- Self-contained local client script for Roblox / Delta Executor
+-- ============================================================================
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer
+if not LocalPlayer then
+	Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+	LocalPlayer = Players.LocalPlayer
+end
+
+-- Safe UI parent resolver (avoids hard failure if CoreGui is restricted)
+local function getSafeUiParent()
+	local okCore, core = pcall(function()
+		return CoreGui
+	end)
+	if okCore and core then
+		local testOk = pcall(function()
+			local f = Instance.new("Folder")
+			f.Parent = core
+			f:Destroy()
+		end)
+		if testOk then
+			return core
+		end
+	end
+	return LocalPlayer:WaitForChild("PlayerGui")
+end
+
+local UiParent = getSafeUiParent()
+
+-- Clean up any previous run of this script before initializing
+local EXISTING_TAG = "_InfinityCelestialPhantom_Active"
+if _G[EXISTING_TAG] and typeof(_G[EXISTING_TAG].Cleanup) == "function" then
+	pcall(_G[EXISTING_TAG].Cleanup)
+end
+
+-- ----------------------------------------------------------------------------
+-- CONFIGURATION & PALETTE
+-- ----------------------------------------------------------------------------
+local PALETTE = {
+	Gold = Color3.fromRGB(255, 205, 60),
+	Cyan = Color3.fromRGB(0, 225, 255),
+	Purple = Color3.fromRGB(155, 55, 255),
+	PhantomBlack = Color3.fromRGB(5, 5, 12),
+	WhiteEnergy = Color3.fromRGB(245, 250, 255),
+	PanelBg = Color3.fromRGB(11, 10, 22),
+	CardBg = Color3.fromRGB(18, 15, 34),
+	TextMain = Color3.fromRGB(245, 250, 255),
+	TextMuted = Color3.fromRGB(170, 175, 205),
+}
+
+local QUALITY_PRESETS = {
+	Low = {
+		CrystalCount = 8,
+		RateScale = 0.25,
+		LightRange = 8,
+		LightBrightness = 1.0,
+		ShockwaveEnabled = false,
+		SweepEnabled = false,
+		StepInterval = 1 / 30,
+	},
+	Medium = {
+		CrystalCount = 10,
+		RateScale = 0.60,
+		LightRange = 13,
+		LightBrightness = 1.8,
+		ShockwaveEnabled = true,
+		SweepEnabled = true,
+		StepInterval = 1 / 45,
+	},
+	Ultra = {
+		CrystalCount = 12,
+		RateScale = 1.0,
+		LightRange = 18,
+		LightBrightness = 2.6,
+		ShockwaveEnabled = true,
+		SweepEnabled = true,
+		StepInterval = 0, -- Every RenderStepped
+	},
+}
+
+local State = {
+	Unloaded = false,
+	DpEnabled = true,
+	ProfileEffectsEnabled = true,
+	Mode = "Idle", -- "Idle" | "Power" | "Cinematic"
+	Quality = "Ultra", -- "Low" | "Medium" | "Ultra"
+	BurstBoost = 0, -- 0..1 smooth surge multiplier
+	WaveExpansion = 0, -- 0..1 shockwave progress
+	CrownFlash = 0, -- 0..1 golden crown flash
+	SimTime = 0,
+	AccTime = 0,
+	LastRenderStep = 0,
+	ModeToken = 0,
+}
+
+local Connections = {}
+local OwnedInstances = {}
+local ActiveTweens = {}
+
+-- Rig references (rebuilt per character)
+local Rig = {
+	Model = nil,
+	Anchor = nil,
+	CrownGroup = nil,
+	CrownPivot = nil,
+	CrownFlashLight = nil,
+	LeftWingGroup = nil,
+	RightWingGroup = nil,
+	LeftWingPivot = nil,
+	RightWingPivot = nil,
+	OuterRingGroup = nil,
+	MiddleRingGroup = nil,
+	InnerRingGroup = nil,
+	CoreGroup = nil,
+	CoreSphere = nil,
+	CoreLight = nil,
+	Crystals = {}, -- { {Part=..., BaseOffset=..., OrbitRadius=..., OrbitSpeed=..., Phase=..., SizeScale=...} }
+	Emitters = {}, -- { {Emitter=..., BaseRate=...} }
+	ShockwavePart = nil,
+	ShockwaveMesh = nil,
+}
+
+-- Profile UI references
+local ProfileUI = {
+	Gui = nil,
+	MainWindow = nil,
+	PreviewFrame = nil,
+	PreviewCard = nil,
+	PreviewStroke = nil,
+	SweepBar = nil,
+	AvatarRingOuter = nil,
+	AvatarRingInner = nil,
+	AvatarViewport = nil,
+	AvatarViewModel = nil,
+	AvatarViewCamera = nil,
+	DisplayNameLabel = nil,
+	NameGradient = nil,
+	BgGradient = nil,
+	CornerGlows = {},
+	StarDots = {},
+	StatusLabel = nil,
+	ControlButtons = {},
+	QualityButtons = {},
+}
+
+local function trackInstance(inst)
+	if inst then
+		table.insert(OwnedInstances, inst)
+	end
+	return inst
+end
+
+local function trackConn(conn)
+	if conn then
+		table.insert(Connections, conn)
+	end
+	return conn
+end
+
+local function trackTween(tween)
+	if tween then
+		table.insert(ActiveTweens, tween)
+		tween:Play()
+	end
+	return tween
+end
+
+local function cancelAllTweens()
+	for i = #ActiveTweens, 1, -1 do
+		local tw = ActiveTweens[i]
+		if tw then
+			pcall(function()
+				tw:Cancel()
+			end)
+		end
+		ActiveTweens[i] = nil
+	end
+end
+
+local function disconnectAll()
+	for i = #Connections, 1, -1 do
+		local c = Connections[i]
+		if c and c.Connected then
+			pcall(function()
+				c:Disconnect()
+			end)
+		end
+		Connections[i] = nil
+	end
+end
+
+-- ----------------------------------------------------------------------------
+-- CHARACTER & RIG RESOLUTION (R6 + R15 SAFE)
+-- ----------------------------------------------------------------------------
+local function getRootAndHead(character)
+	if not character then
+		return nil, nil
+	end
+	local root = character:FindFirstChild("HumanoidRootPart")
+		or character:FindFirstChild("Torso")
+		or character:FindFirstChild("UpperTorso")
+	local head = character:FindFirstChild("Head")
+	return root, head
+end
+
+local function destroyDecorationModel()
+	if Rig.Model and Rig.Model.Parent then
+		pcall(function()
+			Rig.Model:Destroy()
+		end)
+	end
+	Rig.Model = nil
+	Rig.Anchor = nil
+	Rig.CrownGroup = nil
+	Rig.CrownPivot = nil
+	Rig.CrownFlashLight = nil
+	Rig.LeftWingGroup = nil
+	Rig.RightWingGroup = nil
+	Rig.LeftWingPivot = nil
+	Rig.RightWingPivot = nil
+	Rig.OuterRingGroup = nil
+	Rig.MiddleRingGroup = nil
+	Rig.InnerRingGroup = nil
+	Rig.CoreGroup = nil
+	Rig.CoreSphere = nil
+	Rig.CoreLight = nil
+	Rig.Crystals = {}
+	Rig.Emitters = {}
+	Rig.ShockwavePart = nil
+	Rig.ShockwaveMesh = nil
+end
+
+local function makePart(parent, name, size, cframe, color, material, transparency, shape)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Shape = shape or Enum.PartType.Block
+	p.Size = size
+	p.CFrame = cframe
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.Transparency = transparency or 0
+	p.Anchored = false
+	p.CanCollide = false
+	p.CanTouch = false
+	p.CanQuery = false
+	p.Massless = true
+	p.CastShadow = false
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = parent
+	return p
+end
+
+local function makeSpecialMesh(parent, meshType, scale, meshId)
+	local m = Instance.new("SpecialMesh")
+	m.MeshType = meshType
+	m.Scale = scale or Vector3.one
+	if meshId and meshId ~= "" then
+		m.MeshId = meshId
+	end
+	m.Parent = parent
+	return m
+end
+
+local function weldToAnchor(anchor, part, offsetCF)
+	local w = Instance.new("Weld")
+	w.Part0 = anchor
+	w.Part1 = part
+	w.C0 = offsetCF or CFrame.identity
+	w.Parent = part
+	return w
+end
+
+local function createParticle(parent, name, colorSeq, sizeSeq, rate, lifetime, speedRange, spread, lightEmission)
+	local att = Instance.new("Attachment")
+	att.Name = name .. "_Att"
+	att.Parent = parent
+
+	local pe = Instance.new("ParticleEmitter")
+	pe.Name = name
+	pe.Parent = att
+	pe.Color = colorSeq
+	pe.Size = sizeSeq
+	pe.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.15),
+		NumberSequenceKeypoint.new(0.7, 0.35),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	pe.Lifetime = lifetime or NumberRange.new(0.9, 1.6)
+	pe.Rate = rate or 18
+	pe.Speed = speedRange or NumberRange.new(0.6, 2.0)
+	pe.SpreadAngle = spread or Vector2.new(35, 35)
+	pe.LightEmission = lightEmission or 0.85
+	pe.RotSpeed = NumberRange.new(-120, 120)
+	pe.Rotation = NumberRange.new(0, 360)
+	pe.Drag = 2
+	return pe
+end
+
+local function buildDecorationModel(character)
+	destroyDecorationModel()
+	if State.Unloaded or not State.DpEnabled then
+		return
+	end
+
+	local root, head = getRootAndHead(character)
+	if not root then
+		return
+	end
+
+	local preset = QUALITY_PRESETS[State.Quality] or QUALITY_PRESETS.Medium
+
+	local model = Instance.new("Model")
+	model.Name = "InfinityCelestialPhantom_Cosmetic"
+	model.Parent = workspace
+	trackInstance(model)
+	Rig.Model = model
+
+	-- Invisible massless anchor welded to HumanoidRootPart (never alters body/rig)
+	local anchor = makePart(model, "PhantomAnchor", Vector3.new(0.2, 0.2, 0.2), root.CFrame, PALETTE.PhantomBlack, Enum.Material.SmoothPlastic, 1)
+	local rootWeld = Instance.new("WeldConstraint")
+	rootWeld.Part0 = root
+	rootWeld.Part1 = anchor
+	rootWeld.Parent = anchor
+	Rig.Anchor = anchor
+
+	-- Compute head height offset so R6 and R15 both frame cleanly above the head
+	local headOffsetY = 2.55
+	if head then
+		local rel = root.CFrame:PointToObjectSpace(head.Position)
+		headOffsetY = math.clamp(rel.Y + 1.55, 1.9, 3.3)
+	end
+
+	-- 1. FLOATING ROYAL CROWN (Above Head, Gold + Purple + Cyan)
+	local crownGroup = Instance.new("Folder")
+	crownGroup.Name = "RoyalCrown"
+	crownGroup.Parent = model
+	Rig.CrownGroup = crownGroup
+
+	local crownPivot = makePart(crownGroup, "CrownPivot", Vector3.new(0.1, 0.1, 0.1), anchor.CFrame * CFrame.new(0, headOffsetY, 0), PALETTE.Gold, Enum.Material.Metal, 1)
+	weldToAnchor(anchor, crownPivot, CFrame.new(0, headOffsetY, 0))
+	Rig.CrownPivot = crownPivot
+
+	local band = makePart(crownGroup, "CrownCirclet", Vector3.new(1.15, 0.14, 0.22), crownPivot.CFrame, PALETTE.Gold, Enum.Material.Metal, 0)
+	makeSpecialMesh(band, Enum.MeshType.Cylinder, Vector3.new(0.22, 1.15, 1.15))
+	weldToAnchor(crownPivot, band, CFrame.Angles(0, 0, math.rad(90)))
+
+	local purpleTrim = makePart(crownGroup, "CrownPurpleTrim", Vector3.new(1.06, 0.05, 0.25), crownPivot.CFrame, PALETTE.Purple, Enum.Material.Neon, 0)
+	weldToAnchor(crownPivot, purpleTrim, CFrame.new(0, 0.03, 0))
+
+	-- Central & side crown spires
+	local spires = {
+		{ x = 0, h = 0.42, rotZ = 0, gemColor = PALETTE.Cyan },
+		{ x = -0.34, h = 0.30, rotZ = 10, gemColor = PALETTE.Purple },
+		{ x = 0.34, h = 0.30, rotZ = -10, gemColor = PALETTE.Purple },
+		{ x = -0.54, h = 0.20, rotZ = 18, gemColor = PALETTE.Gold },
+		{ x = 0.54, h = 0.20, rotZ = -18, gemColor = PALETTE.Gold },
+	}
+	for idx, sp in ipairs(spires) do
+		local cf = CFrame.new(sp.x, sp.h * 0.5 + 0.04, 0.04) * CFrame.Angles(0, 0, math.rad(sp.rotZ))
+		local spike = makePart(crownGroup, "CrownSpire_" .. idx, Vector3.new(0.14, sp.h, 0.12), crownPivot.CFrame * cf, PALETTE.Gold, Enum.Material.Metal, 0)
+		makeSpecialMesh(spike, Enum.MeshType.Wedge, Vector3.new(1, 1, 1))
+		weldToAnchor(crownPivot, spike, cf)
+
+		local gemCF = CFrame.new(sp.x, sp.h + 0.07, 0.06)
+		local gem = makePart(crownGroup, "CrownGem_" .. idx, Vector3.new(0.11, 0.11, 0.11), crownPivot.CFrame * gemCF, sp.gemColor, Enum.Material.Neon, 0, Enum.PartType.Ball)
+		weldToAnchor(crownPivot, gem, gemCF)
+	end
+
+	local crownLight = Instance.new("PointLight")
+	crownLight.Name = "CrownFlashLight"
+	crownLight.Color = PALETTE.Gold
+	crownLight.Range = preset.LightRange * 0.8
+	crownLight.Brightness = 0.5
+	crownLight.Parent = crownPivot
+	Rig.CrownFlashLight = crownLight
+
+	-- 2. CELESTIAL WINGS (Behind Avatar, Purple + Cyan + Gold)
+	local function buildWing(sideSign, wingName)
+		local wingGroup = Instance.new("Folder")
+		wingGroup.Name = wingName
+		wingGroup.Parent = model
+
+		local baseOffset = CFrame.new(sideSign * 0.65, 0.45, -1.15) * CFrame.Angles(0, sideSign * math.rad(-22), 0)
+		local pivot = makePart(wingGroup, wingName .. "_Pivot", Vector3.new(0.1, 0.1, 0.1), anchor.CFrame * baseOffset, PALETTE.Purple, Enum.Material.Neon, 1)
+		weldToAnchor(anchor, pivot, baseOffset)
+
+		-- Main structural spar
+		local sparCF = CFrame.new(sideSign * 0.85, 0.35, -0.1) * CFrame.Angles(0, 0, sideSign * math.rad(26))
+		local spar = makePart(wingGroup, wingName .. "_Spar", Vector3.new(1.85, 0.11, 0.14), pivot.CFrame * sparCF, PALETTE.Gold, Enum.Material.Metal, 0)
+		weldToAnchor(pivot, spar, sparCF)
+
+		-- Layered celestial feathers
+		local featherConfigs = {
+			{ y = 0.85, x = 0.75, len = 1.45, thick = 0.24, ang = 42, col = PALETTE.Purple, edge = PALETTE.Cyan },
+			{ y = 0.35, x = 1.15, len = 1.75, thick = 0.28, ang = 16, col = PALETTE.Cyan, edge = PALETTE.Gold },
+			{ y = -0.20, x = 1.05, len = 1.55, thick = 0.25, ang = -14, col = PALETTE.Purple, edge = PALETTE.Cyan },
+			{ y = -0.68, x = 0.75, len = 1.15, thick = 0.20, ang = -36, col = PALETTE.Gold, edge = PALETTE.Cyan },
+		}
+
+		for fIdx, fc in ipairs(featherConfigs) do
+			local fCF = CFrame.new(sideSign * fc.x, fc.y, -0.14 - (fIdx * 0.03)) * CFrame.Angles(0, 0, sideSign * math.rad(fc.ang))
+			local feather = makePart(wingGroup, wingName .. "_Feather_" .. fIdx, Vector3.new(fc.len, fc.thick, 0.08), pivot.CFrame * fCF, fc.col, Enum.Material.SmoothPlastic, 0.1)
+			weldToAnchor(pivot, feather, fCF)
+
+			local edgeCF = fCF * CFrame.new(sideSign * (fc.len * 0.46), 0, -0.02)
+			local edge = makePart(wingGroup, wingName .. "_Edge_" .. fIdx, Vector3.new(fc.len * 0.25, fc.thick * 0.45, 0.1), pivot.CFrame * edgeCF, fc.edge, Enum.Material.Neon, 0)
+			weldToAnchor(pivot, edge, edgeCF)
+		end
+
+		return wingGroup, pivot
+	end
+
+	Rig.LeftWingGroup, Rig.LeftWingPivot = buildWing(-1, "LeftWing")
+	Rig.RightWingGroup, Rig.RightWingPivot = buildWing(1, "RightWing")
+
+	-- 3. THREE ROTATING ORBITAL RINGS
+	local function buildRing(ringName, radius, primaryColor, accentColor, segments, baseTilt)
+		local rGroup = Instance.new("Folder")
+		rGroup.Name = ringName
+		rGroup.Parent = model
+
+		local centerCF = anchor.CFrame * CFrame.new(0, 0.25, -0.45) * baseTilt
+		local rPivot = makePart(rGroup, ringName .. "_Pivot", Vector3.new(0.1, 0.1, 0.1), centerCF, primaryColor, Enum.Material.Neon, 1)
+		weldToAnchor(anchor, rPivot, CFrame.new(0, 0.25, -0.45) * baseTilt)
+
+		local segLen = (2 * math.pi * radius / segments) * 0.86
+		for i = 1, segments do
+			local theta = ((i - 1) / segments) * math.pi * 2
+			local localCF = CFrame.Angles(0, 0, theta) * CFrame.new(0, radius, 0)
+			local col = (i % 3 == 0) and accentColor or primaryColor
+			local mat = (i % 3 == 0) and Enum.Material.Metal or Enum.Material.Neon
+			local seg = makePart(rGroup, ringName .. "_Seg_" .. i, Vector3.new(segLen, 0.09, 0.09), rPivot.CFrame * localCF, col, mat, 0.08)
+			weldToAnchor(rPivot, seg, localCF)
+		end
+
+		return rPivot
+	end
+
+	Rig.OuterRingGroup = buildRing("OuterRing", 2.15, PALETTE.Gold, PALETTE.Cyan, 16, CFrame.Angles(math.rad(14), math.rad(10), 0))
+	Rig.MiddleRingGroup = buildRing("MiddleRing", 1.65, PALETTE.Cyan, PALETTE.Purple, 12, CFrame.Angles(math.rad(-22), math.rad(18), 0))
+	Rig.InnerRingGroup = buildRing("InnerRing", 1.18, PALETTE.Purple, PALETTE.Gold, 10, CFrame.Angles(math.rad(32), math.rad(-14), 0))
+
+	-- 4. GLOWING INFINITY ENERGY CORE BEHIND AVATAR
+	local coreGroup = Instance.new("Folder")
+	coreGroup.Name = "InfinityCore"
+	coreGroup.Parent = model
+	Rig.CoreGroup = coreGroup
+
+	local coreCF = CFrame.new(0, 0.25, -1.45)
+	local coreSphere = makePart(coreGroup, "CoreCenter", Vector3.new(0.62, 0.62, 0.62), anchor.CFrame * coreCF, PALETTE.Cyan, Enum.Material.Neon, 0.1, Enum.PartType.Ball)
+	weldToAnchor(anchor, coreSphere, coreCF)
+	Rig.CoreSphere = coreSphere
+
+	-- Two overlapping infinity loops (figure-eight / dual torus-like arcs)
+	for loopIdx = 1, 2 do
+		local loopDir = (loopIdx == 1) and 1 or -1
+		local loopSegs = 14
+		for s = 1, loopSegs do
+			local t = ((s - 1) / loopSegs) * math.pi * 2
+			local lx = math.sin(t) * 0.72 * loopDir
+			local ly = math.sin(t * 2) * 0.28
+			local segCF = coreCF * CFrame.new(lx, ly, 0) * CFrame.Angles(0, 0, math.cos(t) * 0.6)
+			local col = (s % 2 == 0) and PALETTE.Purple or PALETTE.WhiteEnergy
+			local node = makePart(coreGroup, "InfinityLoop_" .. loopIdx .. "_" .. s, Vector3.new(0.16, 0.08, 0.08), anchor.CFrame * segCF, col, Enum.Material.Neon, 0.15)
+			weldToAnchor(anchor, node, segCF)
+		end
+	end
+
+	local coreLight = Instance.new("PointLight")
+	coreLight.Name = "CoreAuraLight"
+	coreLight.Color = PALETTE.Purple
+	coreLight.Range = preset.LightRange
+	coreLight.Brightness = preset.LightBrightness
+	coreLight.Parent = coreSphere
+	Rig.CoreLight = coreLight
+
+	-- 5. FLOATING MAGICAL CRYSTALS (8..12 based on quality)
+	local crystalColors = { PALETTE.Purple, PALETTE.Cyan, PALETTE.Gold }
+	for cIdx = 1, preset.CrystalCount do
+		local angle = ((cIdx - 1) / preset.CrystalCount) * math.pi * 2
+		local radius = 1.95 + ((cIdx % 3) * 0.25)
+		local yOff = ((cIdx % 2 == 0) and 1 or -1) * (0.25 + (cIdx % 4) * 0.15)
+		local cColor = crystalColors[((cIdx - 1) % #crystalColors) + 1]
+		local sz = 0.18 + ((cIdx % 3) * 0.05)
+
+		local cCF = CFrame.new(math.cos(angle) * radius, yOff, math.sin(angle) * radius - 0.35)
+		local crystal = makePart(model, "PhantomCrystal_" .. cIdx, Vector3.new(sz, sz * 1.65, sz), anchor.CFrame * cCF, cColor, Enum.Material.Neon, 0.05)
+		makeSpecialMesh(crystal, Enum.MeshType.Wedge, Vector3.one)
+		weldToAnchor(anchor, crystal, cCF)
+
+		table.insert(Rig.Crystals, {
+			Part = crystal,
+			Radius = radius,
+			BaseY = yOff,
+			Phase = angle,
+			Speed = (0.7 + (cIdx % 3) * 0.22) * ((cIdx % 2 == 0) and 1 or -1),
+			BaseSize = Vector3.new(sz, sz * 1.65, sz),
+		})
+	end
+
+	-- 6. EXPANDING ENERGY SHOCKWAVE RING (Used in Power & Cinematic modes)
+	local wavePart = makePart(model, "EnergyShockwave", Vector3.new(0.2, 0.2, 0.2), anchor.CFrame * CFrame.new(0, 0.2, -0.3), PALETTE.Cyan, Enum.Material.Neon, 1, Enum.PartType.Ball)
+	local waveMesh = makeSpecialMesh(wavePart, Enum.MeshType.Sphere, Vector3.new(0.1, 0.08, 0.1))
+	weldToAnchor(anchor, wavePart, CFrame.new(0, 0.2, -0.3))
+	Rig.ShockwavePart = wavePart
+	Rig.ShockwaveMesh = waveMesh
+
+	-- 7. STARS & ENERGY PARTICLES (Pooled emitters on anchor & core)
+	local starEmitter = createParticle(
+		anchor,
+		"CelestialStars",
+		ColorSequence.new({
+			ColorSequenceKeypoint.new(0, PALETTE.WhiteEnergy),
+			ColorSequenceKeypoint.new(0.5, PALETTE.Cyan),
+			ColorSequenceKeypoint.new(1, PALETTE.Purple),
+		}),
+		NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.06),
+			NumberSequenceKeypoint.new(0.5, 0.16),
+			NumberSequenceKeypoint.new(1, 0),
+		}),
+		math.max(4, math.floor(24 * preset.RateScale)),
+		NumberRange.new(1.0, 1.8),
+		NumberRange.new(0.8, 2.4),
+		Vector2.new(180, 180),
+		1
+	)
+
+	local auraEmitter = createParticle(
+		coreSphere,
+		"PhantomAuraWisps",
+		ColorSequence.new({
+			ColorSequenceKeypoint.new(0, PALETTE.Purple),
+			ColorSequenceKeypoint.new(0.55, PALETTE.Gold),
+			ColorSequenceKeypoint.new(1, PALETTE.Cyan),
+		}),
+		NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.18),
+			NumberSequenceKeypoint.new(1, 0),
+		}),
+		math.max(4, math.floor(28 * preset.RateScale)),
+		NumberRange.new(0.7, 1.3),
+		NumberRange.new(1.2, 3.2),
+		Vector2.new(180, 180),
+		0.9
+	)
+
+	table.insert(Rig.Emitters, { Emitter = starEmitter, BaseRate = 24 })
+	table.insert(Rig.Emitters, { Emitter = auraEmitter, BaseRate = 28 })
+end
+
+-- ----------------------------------------------------------------------------
+-- ANIMATION MODES (IDLE, POWER MODE, CINEMATIC MODE)
+-- ----------------------------------------------------------------------------
+local function triggerMode(newMode)
+	if State.Unloaded then
+		return
+	end
+	State.ModeToken += 1
+	local myToken = State.ModeToken
+	State.Mode = newMode
+
+	if ProfileUI.StatusLabel then
+		ProfileUI.StatusLabel.Text = string.format("Mode: %s | Quality: %s", State.Mode, State.Quality)
+	end
+
+	if newMode == "Idle" then
+		State.BurstBoost = 0
+		State.WaveExpansion = 0
+		State.CrownFlash = 0
+		return
+	end
+
+	task.spawn(function()
+		local isCinematic = (newMode == "Cinematic")
+		local duration = isCinematic and 2.4 or 1.3
+
+		-- Burst particles outward if supported
+		for _, entry in ipairs(Rig.Emitters) do
+			if entry.Emitter and entry.Emitter.Parent then
+				pcall(function()
+					entry.Emitter:Emit(isCinematic and 26 or 14)
+				end)
+			end
+		end
+
+		local elapsed = 0
+		while elapsed < duration and not State.Unloaded and State.ModeToken == myToken do
+			local dt = RunService.RenderStepped:Wait()
+			elapsed += dt
+			local alpha = math.clamp(elapsed / duration, 0, 1)
+			local pulse = math.sin(alpha * math.pi)
+
+			State.BurstBoost = pulse * (isCinematic and 1.25 or 0.9)
+			State.WaveExpansion = alpha
+			State.CrownFlash = isCinematic and pulse or (pulse * 0.35)
+		end
+
+		if not State.Unloaded and State.ModeToken == myToken then
+			State.BurstBoost = 0
+			State.WaveExpansion = 0
+			State.CrownFlash = 0
+			State.Mode = "Idle"
+			if ProfileUI.StatusLabel then
+				ProfileUI.StatusLabel.Text = string.format("Mode: Idle | Quality: %s", State.Quality)
+			end
+		end
+	end)
+end
+
+-- ----------------------------------------------------------------------------
+-- PROFILE EFFECTS & DEDICATED PREVIEW PANEL
+-- ----------------------------------------------------------------------------
+local function rebuildAvatarViewport()
+	if not ProfileUI.AvatarViewport then
+		return
+	end
+	for _, child in ipairs(ProfileUI.AvatarViewport:GetChildren()) do
+		if not child:IsA("Camera") then
+			child:Destroy()
+		end
+	end
+
+	local char = LocalPlayer.Character
+	if not char then
+		return
+	end
+
+	char.Archivable = true
+	local okClone, clone = pcall(function()
+		return char:Clone()
+	end)
+	if not okClone or not clone then
+		return
+	end
+
+	-- Strip scripts/cosmetic models from preview clone so it stays clean
+	for _, d in ipairs(clone:GetDescendants()) do
+		if d:IsA("Script") or d:IsA("LocalScript") or d:IsA("ModuleScript") then
+			d:Destroy()
+		end
+	end
+
+	clone.Name = "PhantomPreviewAvatar"
+	clone.Parent = ProfileUI.AvatarViewport
+
+	local root = clone:FindFirstChild("HumanoidRootPart") or clone:FindFirstChild("Torso") or clone:FindFirstChild("UpperTorso")
+	if root and root:IsA("BasePart") then
+		root.Anchored = true
+		root.CFrame = CFrame.new(0, 0, 0) * CFrame.Angles(0, math.rad(180), 0)
+		if not ProfileUI.AvatarViewCamera then
+			local cam = Instance.new("Camera")
+			cam.FieldOfView = 42
+			cam.Parent = ProfileUI.AvatarViewport
+			ProfileUI.AvatarViewCamera = cam
+			ProfileUI.AvatarViewport.CurrentCamera = cam
+		end
+		ProfileUI.AvatarViewCamera.CFrame = CFrame.new(0, 1.35, 5.2) * CFrame.Angles(math.rad(-4), 0, 0)
+	end
+	ProfileUI.AvatarViewModel = clone
+end
+
+local function applyProfileEffectsState()
+	local enabled = State.ProfileEffectsEnabled and not State.Unloaded
+	local preset = QUALITY_PRESETS[State.Quality] or QUALITY_PRESETS.Medium
+
+	if ProfileUI.PreviewCard then
+		ProfileUI.PreviewCard.BackgroundColor3 = enabled and PALETTE.CardBg or PALETTE.PhantomBlack
+	end
+	if ProfileUI.PreviewStroke then
+		ProfileUI.PreviewStroke.Enabled = enabled
+	end
+	if ProfileUI.SweepBar then
+		ProfileUI.SweepBar.Visible = enabled and preset.SweepEnabled
+	end
+	for _, glow in ipairs(ProfileUI.CornerGlows) do
+		if glow then
+			glow.Visible = enabled
+		end
+	end
+	for _, star in ipairs(ProfileUI.StarDots) do
+		if star then
+			star.Visible = enabled and preset.SweepEnabled
+		end
+	end
+	if ProfileUI.AvatarRingOuter then
+		ProfileUI.AvatarRingOuter.Visible = enabled
+	end
+	if ProfileUI.AvatarRingInner then
+		ProfileUI.AvatarRingInner.Visible = enabled
+	end
+end
+
+local function applyQuality(newQuality)
+	if not QUALITY_PRESETS[newQuality] then
+		return
+	end
+	State.Quality = newQuality
+	local preset = QUALITY_PRESETS[newQuality]
+
+	for qName, btn in pairs(ProfileUI.QualityButtons) do
+		if btn then
+			local active = (qName == newQuality)
+			btn.BackgroundColor3 = active and PALETTE.Purple or PALETTE.CardBg
+			btn.TextColor3 = active and PALETTE.WhiteEnergy or PALETTE.TextMuted
+		end
+	end
+
+	-- Update particle rates & lights without rebuilding whole rig unless crystal count differs
+	for _, entry in ipairs(Rig.Emitters) do
+		if entry.Emitter and entry.Emitter.Parent then
+			entry.Emitter.Rate = math.max(2, math.floor(entry.BaseRate * preset.RateScale))
+		end
+	end
+	if Rig.CoreLight then
+		Rig.CoreLight.Range = preset.LightRange
+		Rig.CoreLight.Brightness = preset.LightBrightness
+	end
+	if Rig.CrownFlashLight then
+		Rig.CrownFlashLight.Range = preset.LightRange * 0.8
+	end
+
+	-- Rebuild rig if crystal count changed
+	if Rig.Model and #Rig.Crystals ~= preset.CrystalCount then
+		buildDecorationModel(LocalPlayer.Character)
+	end
+
+	applyProfileEffectsState()
+
+	if ProfileUI.StatusLabel then
+		ProfileUI.StatusLabel.Text = string.format("Mode: %s | Quality: %s", State.Mode, State.Quality)
+	end
+end
+
+local function createButton(parent, text, pos, size, bgColor, strokeColor, onClick)
+	local btn = Instance.new("TextButton")
+	btn.Text = text
+	btn.Position = pos
+	btn.Size = size
+	btn.BackgroundColor3 = bgColor or PALETTE.CardBg
+	btn.TextColor3 = PALETTE.TextMain
+	btn.Font = Enum.Font.GothamBold
+	btn.TextScaled = true
+	btn.AutoButtonColor = false
+	btn.Parent = parent
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 8)
+	corner.Parent = btn
+
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0, 6)
+	pad.PaddingRight = UDim.new(0, 6)
+	pad.Parent = btn
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = strokeColor or PALETTE.Cyan
+	stroke.Thickness = 1.2
+	stroke.Transparency = 0.25
+	stroke.Parent = btn
+
+	local baseSize = size
+	trackConn(btn.MouseEnter:Connect(function()
+		trackTween(TweenService:Create(btn, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Size = UDim2.new(baseSize.X.Scale, baseSize.X.Offset, baseSize.Y.Scale, baseSize.Y.Offset + 2),
+			BackgroundColor3 = PALETTE.Purple,
+		}))
+	end))
+
+	trackConn(btn.MouseLeave:Connect(function()
+		trackTween(TweenService:Create(btn, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Size = baseSize,
+			BackgroundColor3 = bgColor or PALETTE.CardBg,
+		}))
+	end))
+
+	trackConn(btn.MouseButton1Down:Connect(function()
+		trackTween(TweenService:Create(btn, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Size = UDim2.new(baseSize.X.Scale, baseSize.X.Offset - 2, baseSize.Y.Scale, baseSize.Y.Offset - 2),
+		}))
+	end))
+
+	trackConn(btn.MouseButton1Up:Connect(function()
+		trackTween(TweenService:Create(btn, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Size = baseSize,
+		}))
+		if onClick then
+			onClick()
+		end
+	end))
+
+	return btn
+end
+
+local function buildCustomGui()
+	local sg = Instance.new("ScreenGui")
+	sg.Name = "InfinityPhantom_DeltaGUI"
+	sg.ResetOnSpawn = false
+	sg.IgnoreGuiInset = true
+	sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	sg.Parent = UiParent
+	trackInstance(sg)
+	ProfileUI.Gui = sg
+
+	-- Show/Hide pill (always accessible, mobile-friendly)
+	local togglePill = createButton(
+		sg,
+		"PHANTOM UI",
+		UDim2.new(0.02, 0, 0.86, 0),
+		UDim2.new(0, 128, 0, 38),
+		PALETTE.PanelBg,
+		PALETTE.Gold,
+		nil
+	)
+	togglePill.Name = "ShowHideButton"
+
+	-- Main Draggable Window
+	local win = Instance.new("Frame")
+	win.Name = "InfinityPhantomWindow"
+	win.Size = UDim2.new(0, 350, 0, 430)
+	win.Position = UDim2.new(0.5, -175, 0.5, -215)
+	win.BackgroundColor3 = PALETTE.PanelBg
+	win.BorderSizePixel = 0
+	win.Active = true
+	win.Parent = sg
+	ProfileUI.MainWindow = win
+
+	local winCorner = Instance.new("UICorner")
+	winCorner.CornerRadius = UDim.new(0, 14)
+	winCorner.Parent = win
+
+	local winStroke = Instance.new("UIStroke")
+	winStroke.Color = PALETTE.Cyan
+	winStroke.Thickness = 1.6
+	winStroke.Parent = win
+
+	local bgGrad = Instance.new("UIGradient")
+	bgGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(22, 10, 42)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(9, 14, 28)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(26, 18, 8)),
+	})
+	bgGrad.Rotation = 35
+	bgGrad.Parent = win
+	ProfileUI.BgGradient = bgGrad
+
+	-- Top Header Bar (Drag Handle)
+	local header = Instance.new("Frame")
+	header.Name = "Header"
+	header.Size = UDim2.new(1, 0, 0, 42)
+	header.BackgroundColor3 = PALETTE.PhantomBlack
+	header.BackgroundTransparency = 0.25
+	header.BorderSizePixel = 0
+	header.Parent = win
+
+	local headerCorner = Instance.new("UICorner")
+	headerCorner.CornerRadius = UDim.new(0, 14)
+	headerCorner.Parent = header
+
+	local titleLbl = Instance.new("TextLabel")
+	titleLbl.Name = "Title"
+	titleLbl.Size = UDim2.new(1, -16, 1, 0)
+	titleLbl.Position = UDim2.new(0, 12, 0, 0)
+	titleLbl.BackgroundTransparency = 1
+	titleLbl.Text = "INFINITY PHANTOM"
+	titleLbl.TextColor3 = PALETTE.Gold
+	titleLbl.Font = Enum.Font.GothamBlack
+	titleLbl.TextScaled = true
+	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+	titleLbl.Parent = header
+
+	-- Smooth custom pointer drag on Header (works for mouse & touch)
+	local dragging = false
+	local dragStartPos = Vector2.zero
+	local winStartPos = UDim2.new()
+
+	trackConn(header.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStartPos = input.Position
+			winStartPos = win.Position
+		end
+	end))
+
+	trackConn(UserInputService.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - dragStartPos
+			win.Position = UDim2.new(
+				winStartPos.X.Scale,
+				winStartPos.X.Offset + delta.X,
+				winStartPos.Y.Scale,
+				winStartPos.Y.Offset + delta.Y
+			)
+		end
+	end))
+
+	trackConn(UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = false
+		end
+	end))
+
+	-- Show/Hide toggle action
+	local function toggleWindowVisibility()
+		win.Visible = not win.Visible
+		if win.Visible then
+			rebuildAvatarViewport()
+		end
+	end
+	togglePill.MouseButton1Up:Connect(toggleWindowVisibility)
+
+	-- Dedicated Profile Preview Card inside our own GUI (does not alter game screens)
+	local previewCard = Instance.new("Frame")
+	previewCard.Name = "ProfileEffectsPreviewCard"
+	previewCard.Size = UDim2.new(1, -24, 0, 112)
+	previewCard.Position = UDim2.new(0, 12, 0, 50)
+	previewCard.BackgroundColor3 = PALETTE.CardBg
+	previewCard.ClipsDescendants = true
+	previewCard.Parent = win
+	ProfileUI.PreviewCard = previewCard
+
+	local pCorner = Instance.new("UICorner")
+	pCorner.CornerRadius = UDim.new(0, 12)
+	pCorner.Parent = previewCard
+
+	local pStroke = Instance.new("UIStroke")
+	pStroke.Color = PALETTE.Purple
+	pStroke.Thickness = 1.6
+	pStroke.Parent = previewCard
+	ProfileUI.PreviewStroke = pStroke
+
+	-- Corner lighting accents
+	local cornerPositions = {
+		UDim2.new(0, 4, 0, 4),
+		UDim2.new(1, -14, 0, 4),
+		UDim2.new(0, 4, 1, -14),
+		UDim2.new(1, -14, 1, -14),
+	}
+	for idx, cPos in ipairs(cornerPositions) do
+		local cGlow = Instance.new("Frame")
+		cGlow.Name = "CornerGlow_" .. idx
+		cGlow.Size = UDim2.new(0, 10, 0, 10)
+		cGlow.Position = cPos
+		cGlow.BackgroundColor3 = (idx % 2 == 0) and PALETTE.Cyan or PALETTE.Gold
+		cGlow.BackgroundTransparency = 0.25
+		cGlow.BorderSizePixel = 0
+		cGlow.Parent = previewCard
+		Instance.new("UICorner", cGlow).CornerRadius = UDim.new(1, 0)
+		table.insert(ProfileUI.CornerGlows, cGlow)
+	end
+
+	-- Subtle floating star dots inside preview
+	for sIdx = 1, 6 do
+		local star = Instance.new("Frame")
+		star.Name = "PreviewStar_" .. sIdx
+		star.Size = UDim2.new(0, 4, 0, 4)
+		star.Position = UDim2.new(0.12 * sIdx, 0, (sIdx % 2 == 0) and 0.25 or 0.72, 0)
+		star.BackgroundColor3 = (sIdx % 3 == 0) and PALETTE.Gold or PALETTE.WhiteEnergy
+		star.BorderSizePixel = 0
+		star.Parent = previewCard
+		Instance.new("UICorner", star).CornerRadius = UDim.new(1, 0)
+		table.insert(ProfileUI.StarDots, star)
+	end
+
+	-- Smooth light sweep bar
+	local sweep = Instance.new("Frame")
+	sweep.Name = "LightSweep"
+	sweep.Size = UDim2.new(0.22, 0, 1.4, 0)
+	sweep.Position = UDim2.new(-0.3, 0, -0.2, 0)
+	sweep.BackgroundColor3 = PALETTE.WhiteEnergy
+	sweep.BackgroundTransparency = 0.84
+	sweep.Rotation = 18
+	sweep.BorderSizePixel = 0
+	sweep.ZIndex = 4
+	sweep.Parent = previewCard
+	ProfileUI.SweepBar = sweep
+
+	-- Animated Avatar Frame + Viewport Preview
+	local outerRing = Instance.new("Frame")
+	outerRing.Name = "AvatarOuterRing"
+	outerRing.Size = UDim2.new(0, 74, 0, 74)
+	outerRing.Position = UDim2.new(0, 14, 0.5, -37)
+	outerRing.BackgroundColor3 = PALETTE.Gold
+	outerRing.BackgroundTransparency = 0.72
+	outerRing.Parent = previewCard
+	Instance.new("UICorner", outerRing).CornerRadius = UDim.new(1, 0)
+	ProfileUI.AvatarRingOuter = outerRing
+
+	local innerRing = Instance.new("Frame")
+	innerRing.Name = "AvatarInnerRing"
+	innerRing.Size = UDim2.new(1, -8, 1, -8)
+	innerRing.Position = UDim2.new(0, 4, 0, 4)
+	innerRing.BackgroundColor3 = PALETTE.Cyan
+	innerRing.BackgroundTransparency = 0.78
+	innerRing.Parent = outerRing
+	Instance.new("UICorner", innerRing).CornerRadius = UDim.new(1, 0)
+	ProfileUI.AvatarRingInner = innerRing
+
+	local vp = Instance.new("ViewportFrame")
+	vp.Name = "AvatarPreviewViewport"
+	vp.Size = UDim2.new(1, -10, 1, -10)
+	vp.Position = UDim2.new(0, 5, 0, 5)
+	vp.BackgroundColor3 = PALETTE.PhantomBlack
+	vp.Parent = innerRing
+	Instance.new("UICorner", vp).CornerRadius = UDim.new(1, 0)
+	ProfileUI.AvatarViewport = vp
+
+	local dispName = Instance.new("TextLabel")
+	dispName.Name = "AnimatedDisplayName"
+	dispName.Size = UDim2.new(1, -106, 0, 28)
+	dispName.Position = UDim2.new(0, 98, 0, 22)
+	dispName.BackgroundTransparency = 1
+	dispName.Text = LocalPlayer.DisplayName
+	dispName.Font = Enum.Font.GothamBlack
+	dispName.TextScaled = true
+	dispName.TextXAlignment = Enum.TextXAlignment.Left
+	dispName.Parent = previewCard
+	ProfileUI.DisplayNameLabel = dispName
+
+	local nameGrad = Instance.new("UIGradient")
+	nameGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, PALETTE.Gold),
+		ColorSequenceKeypoint.new(0.5, PALETTE.Purple),
+		ColorSequenceKeypoint.new(1, PALETTE.Cyan),
+	})
+	nameGrad.Parent = dispName
+	ProfileUI.NameGradient = nameGrad
+
+	local subTag = Instance.new("TextLabel")
+	subTag.Size = UDim2.new(1, -106, 0, 20)
+	subTag.Position = UDim2.new(0, 98, 0, 54)
+	subTag.BackgroundTransparency = 1
+	subTag.Text = "GOD TIER • CELESTIAL PHANTOM"
+	subTag.TextColor3 = PALETTE.Cyan
+	subTag.Font = Enum.Font.GothamBold
+	subTag.TextScaled = true
+	subTag.TextXAlignment = Enum.TextXAlignment.Left
+	subTag.Parent = previewCard
+
+	-- Toggle & Mode Controls
+	local dpToggleBtn
+	dpToggleBtn = createButton(
+		win,
+		"DP Decor: ON",
+		UDim2.new(0, 12, 0, 170),
+		UDim2.new(0.5, -16, 0, 34),
+		PALETTE.CardBg,
+		PALETTE.Gold,
+		function()
+			State.DpEnabled = not State.DpEnabled
+			dpToggleBtn.Text = State.DpEnabled and "DP Decor: ON" or "DP Decor: OFF"
+			if State.DpEnabled then
+				buildDecorationModel(LocalPlayer.Character)
+			else
+				destroyDecorationModel()
+			end
+		end
+	)
+
+	local fxToggleBtn
+	fxToggleBtn = createButton(
+		win,
+		"Profile FX: ON",
+		UDim2.new(0.5, 4, 0, 170),
+		UDim2.new(0.5, -16, 0, 34),
+		PALETTE.CardBg,
+		PALETTE.Purple,
+		function()
+			State.ProfileEffectsEnabled = not State.ProfileEffectsEnabled
+			fxToggleBtn.Text = State.ProfileEffectsEnabled and "Profile FX: ON" or "Profile FX: OFF"
+			applyProfileEffectsState()
+		end
+	)
+
+	createButton(
+		win,
+		"Idle Anim",
+		UDim2.new(0, 12, 0, 212),
+		UDim2.new(0.333, -10, 0, 34),
+		PALETTE.CardBg,
+		PALETTE.Cyan,
+		function()
+			triggerMode("Idle")
+		end
+	)
+
+	createButton(
+		win,
+		"Power Mode",
+		UDim2.new(0.333, 2, 0, 212),
+		UDim2.new(0.333, -10, 0, 34),
+		PALETTE.CardBg,
+		PALETTE.Purple,
+		function()
+			triggerMode("Power")
+		end
+	)
+
+	createButton(
+		win,
+		"Cinematic",
+		UDim2.new(0.666, -2, 0, 212),
+		UDim2.new(0.333, -10, 0, 34),
+		PALETTE.CardBg,
+		PALETTE.Gold,
+		function()
+			triggerMode("Cinematic")
+		end
+	)
+
+	-- Quality Selector: Low / Medium / Ultra
+	local qLabel = Instance.new("TextLabel")
+	qLabel.Size = UDim2.new(1, -24, 0, 18)
+	qLabel.Position = UDim2.new(0, 12, 0, 254)
+	qLabel.BackgroundTransparency = 1
+	qLabel.Text = "EFFECTS QUALITY"
+	qLabel.TextColor3 = PALETTE.TextMuted
+	qLabel.Font = Enum.Font.GothamBold
+	qLabel.TextScaled = true
+	qLabel.TextXAlignment = Enum.TextXAlignment.Left
+	qLabel.Parent = win
+
+	local qualities = { "Low", "Medium", "Ultra" }
+	for idx, qName in ipairs(qualities) do
+		local qBtn = createButton(
+			win,
+			qName,
+			UDim2.new((idx - 1) / 3, (idx == 1 and 12 or 2), 0, 276),
+			UDim2.new(0.333, -10, 0, 32),
+			PALETTE.CardBg,
+			PALETTE.Cyan,
+			function()
+				applyQuality(qName)
+			end
+		)
+		ProfileUI.QualityButtons[qName] = qBtn
+	end
+
+	-- Reset & Cleanup/Unload
+	createButton(
+		win,
+		"Reset Effects",
+		UDim2.new(0, 12, 0, 318),
+		UDim2.new(0.5, -16, 0, 36),
+		PALETTE.CardBg,
+		PALETTE.Gold,
+		function()
+			State.DpEnabled = true
+			State.ProfileEffectsEnabled = true
+			dpToggleBtn.Text = "DP Decor: ON"
+			fxToggleBtn.Text = "Profile FX: ON"
+			applyQuality("Ultra")
+			buildDecorationModel(LocalPlayer.Character)
+			rebuildAvatarViewport()
+			triggerMode("Idle")
+		end
+	)
+
+	createButton(
+		win,
+		"Unload / Cleanup",
+		UDim2.new(0.5, 4, 0, 318),
+		UDim2.new(0.5, -16, 0, 36),
+		Color3.fromRGB(45, 12, 24),
+		PALETTE.Purple,
+		function()
+			if _G[EXISTING_TAG] and typeof(_G[EXISTING_TAG].Cleanup) == "function" then
+				_G[EXISTING_TAG].Cleanup()
+			end
+		end
+	)
+
+	-- Status indicator footer
+	local statusLbl = Instance.new("TextLabel")
+	statusLbl.Name = "StatusIndicator"
+	statusLbl.Size = UDim2.new(1, -24, 0, 24)
+	statusLbl.Position = UDim2.new(0, 12, 1, -34)
+	statusLbl.BackgroundTransparency = 1
+	statusLbl.Text = string.format("Mode: %s | Quality: %s (Local)", State.Mode, State.Quality)
+	statusLbl.TextColor3 = PALETTE.TextMuted
+	statusLbl.Font = Enum.Font.GothamMedium
+	statusLbl.TextScaled = true
+	statusLbl.TextXAlignment = Enum.TextXAlignment.Left
+	statusLbl.Parent = win
+	ProfileUI.StatusLabel = statusLbl
+
+	applyQuality(State.Quality)
+	rebuildAvatarViewport()
+end
+
+-- ----------------------------------------------------------------------------
+-- SHARED FRAME ANIMATION LOOP
+-- ----------------------------------------------------------------------------
+local function startAnimationLoop()
+	local conn = RunService.RenderStepped:Connect(function(dt)
+		if State.Unloaded then
+			return
+		end
+
+		local preset = QUALITY_PRESETS[State.Quality] or QUALITY_PRESETS.Medium
+		if preset.StepInterval > 0 then
+			State.AccTime += dt
+			if State.AccTime < preset.StepInterval then
+				return
+			end
+			dt = State.AccTime
+			State.AccTime = 0
+		end
+
+		State.SimTime += dt
+		local t = State.SimTime
+		local boost = State.BurstBoost
+
+		-- 1. Animate 3D DP Decoration if active & character exists
+		if State.DpEnabled and Rig.Model and Rig.Anchor and Rig.Anchor.Parent then
+			local baseHeadY = 2.55
+			local char = LocalPlayer.Character
+			local root, head = getRootAndHead(char)
+			if root and head then
+				local rel = root.CFrame:PointToObjectSpace(head.Position)
+				baseHeadY = math.clamp(rel.Y + 1.55, 1.9, 3.3)
+			end
+
+			-- Crown float & gentle sway + flash
+			if Rig.CrownPivot then
+				local bob = math.sin(t * 2.4) * 0.08
+				local sway = math.sin(t * 1.3) * 0.07
+				local weld = Rig.CrownPivot:FindFirstChildOfClass("Weld")
+				if weld then
+					weld.C0 = CFrame.new(0, baseHeadY + bob, 0) * CFrame.Angles(0, sway, 0)
+				end
+			end
+			if Rig.CrownFlashLight then
+				Rig.CrownFlashLight.Brightness = (0.5 + math.abs(math.sin(t * 2)) * 0.6) + (State.CrownFlash * 4.5)
+			end
+
+			-- Wings gentle flap + outward spread on Power/Cinematic
+			local flap = math.sin(t * 2.2) * 0.14
+			local spread = boost * 0.42
+			if Rig.LeftWingPivot then
+				local w = Rig.LeftWingPivot:FindFirstChildOfClass("Weld")
+				if w then
+					w.C0 = CFrame.new(-0.65 - (spread * 0.35), 0.45 + (spread * 0.15), -1.15)
+						* CFrame.Angles(0, math.rad(22) + spread, flap + spread * 0.4)
+				end
+			end
+			if Rig.RightWingPivot then
+				local w = Rig.RightWingPivot:FindFirstChildOfClass("Weld")
+				if w then
+					w.C0 = CFrame.new(0.65 + (spread * 0.35), 0.45 + (spread * 0.15), -1.15)
+						* CFrame.Angles(0, math.rad(-22) - spread, -flap - spread * 0.4)
+				end
+			end
+
+			-- Three orbital rings with distinct axes and speed boost
+			local speedMult = 1 + (boost * 2.6)
+			if Rig.OuterRingGroup then
+				local w = Rig.OuterRingGroup:FindFirstChildOfClass("Weld")
+				if w then
+					w.C0 = CFrame.new(0, 0.25, -0.45)
+						* CFrame.Angles(math.rad(14), math.rad(10), t * 0.85 * speedMult)
+				end
+			end
+			if Rig.MiddleRingGroup then
+				local w = Rig.MiddleRingGroup:FindFirstChildOfClass("Weld")
+				if w then
+					w.C0 = CFrame.new(0, 0.25, -0.45)
+						* CFrame.Angles(math.rad(-22), math.rad(18), -t * 1.25 * speedMult)
+				end
+			end
+			if Rig.InnerRingGroup then
+				local w = Rig.InnerRingGroup:FindFirstChildOfClass("Weld")
+				if w then
+					w.C0 = CFrame.new(0, 0.25, -0.45)
+						* CFrame.Angles(math.rad(32) + math.sin(t * 1.4) * 0.2, math.rad(-14), t * 1.65 * speedMult)
+				end
+			end
+
+			-- Infinity Core pulse & brightness
+			if Rig.CoreSphere then
+				local pulseScale = 1 + math.sin(t * 3.2) * 0.12 + (boost * 0.35)
+				Rig.CoreSphere.Size = Vector3.new(0.62, 0.62, 0.62) * pulseScale
+			end
+			if Rig.CoreLight then
+				Rig.CoreLight.Brightness = (preset.LightBrightness * (0.85 + 0.25 * math.sin(t * 3))) + (boost * 2.5)
+			end
+
+			-- Orbiting crystals
+			for _, cData in ipairs(Rig.Crystals) do
+				if cData.Part and cData.Part.Parent then
+					local w = cData.Part:FindFirstChildOfClass("Weld")
+					if w then
+						local ang = cData.Phase + (t * cData.Speed * speedMult)
+						local r = cData.Radius + (boost * 0.35)
+						local y = cData.BaseY + math.sin(t * 2.5 + cData.Phase) * 0.16
+						local x = math.cos(ang) * r
+						local z = math.sin(ang) * r - 0.35
+						w.C0 = CFrame.new(x, y, z) * CFrame.Angles(t * 2.2, t * 1.7, ang)
+					end
+				end
+			end
+
+			-- Shockwave expansion during Power / Cinematic mode
+			if Rig.ShockwavePart and Rig.ShockwaveMesh then
+				if preset.ShockwaveEnabled and State.WaveExpansion > 0 and State.WaveExpansion < 1 then
+					local exp = State.WaveExpansion
+					Rig.ShockwavePart.Transparency = 0.2 + (exp * 0.8)
+					Rig.ShockwaveMesh.Scale = Vector3.new(1 + exp * 18, 0.12, 1 + exp * 18)
+				else
+					Rig.ShockwavePart.Transparency = 1
+					Rig.ShockwaveMesh.Scale = Vector3.new(0.05, 0.05, 0.05)
+				end
+			end
+		end
+
+		-- 2. Animate Profile Preview Effects if active
+		if State.ProfileEffectsEnabled and ProfileUI.MainWindow and ProfileUI.MainWindow.Visible then
+			if ProfileUI.NameGradient then
+				ProfileUI.NameGradient.Offset = Vector2.new(math.sin(t * 1.1) * 0.55, 0)
+			end
+			if ProfileUI.BgGradient then
+				ProfileUI.BgGradient.Rotation = 35 + math.sin(t * 0.4) * 14
+			end
+			if ProfileUI.SweepBar and ProfileUI.SweepBar.Visible then
+				local sweepX = ((t * 0.42) % 1.8) - 0.5
+				ProfileUI.SweepBar.Position = UDim2.new(sweepX, 0, -0.2, 0)
+			end
+			if ProfileUI.AvatarRingOuter then
+				ProfileUI.AvatarRingOuter.Rotation = (t * 28) % 360
+			end
+			if ProfileUI.AvatarRingInner then
+				ProfileUI.AvatarRingInner.Rotation = (-t * 42) % 360
+				ProfileUI.AvatarRingInner.BackgroundTransparency = 0.65 + (math.sin(t * 3) * 0.15)
+			end
+			for i, star in ipairs(ProfileUI.StarDots) do
+				if star and star.Visible then
+					star.BackgroundTransparency = 0.2 + (0.65 * math.abs(math.sin(t * 2.2 + i)))
+				end
+			end
+		end
+	end)
+
+	trackConn(conn)
+end
+
+-- ----------------------------------------------------------------------------
+-- CLEANUP & LIFECYCLE BINDINGS
+-- ----------------------------------------------------------------------------
+local function cleanupAll()
+	if State.Unloaded then
+		return
+	end
+	State.Unloaded = true
+	State.ModeToken += 1
+
+	cancelAllTweens()
+	disconnectAll()
+	destroyDecorationModel()
+
+	for i = #OwnedInstances, 1, -1 do
+		local inst = OwnedInstances[i]
+		if inst and inst.Parent then
+			pcall(function()
+				inst:Destroy()
+			end)
+		end
+		OwnedInstances[i] = nil
+	end
+
+	if _G[EXISTING_TAG] then
+		_G[EXISTING_TAG] = nil
+	end
+end
+
+_G[EXISTING_TAG] = {
+	Cleanup = cleanupAll,
+}
+
+-- Character spawn & respawn handling (R6 + R15)
+trackConn(LocalPlayer.CharacterAdded:Connect(function(newChar)
+	if State.Unloaded then
+		return
+	end
+	task.wait(0.25)
+	if State.Unloaded then
+		return
+	end
+	if State.DpEnabled then
+		buildDecorationModel(newChar)
+	end
+	rebuildAvatarViewport()
+	if State.Mode ~= "Idle" then
+		triggerMode("Idle")
+	end
+end))
+
+trackConn(LocalPlayer.CharacterRemoving:Connect(function()
+	destroyDecorationModel()
+end))
+
+-- Initial build
+buildCustomGui()
+if LocalPlayer.Character then
+	buildDecorationModel(LocalPlayer.Character)
+end
+startAnimationLoop()
