@@ -1,0 +1,703 @@
+-- ========================================================================= --
+-- 🌌 PROJECT: ZAYN – SIX EYES INFINITY GOD AURA (COMPLETE 7-LAYER 3D)       --
+-- Architecture: AuraConfiguration | AuraGeometry | AuraEffects |            --
+--               AuraAnimation | AuraController                              --
+-- Supports: R6 & R15 | Spawn (3.5s) | Idle | God Mode (4s) | Despawn (2.5s) --
+-- ========================================================================= --
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer
+local UI_PARENT = (gethui and gethui()) or CoreGui
+
+-- Cleanup Old UI
+local oldGui = UI_PARENT:FindFirstChild("ZaynInfinityGodUI")
+if oldGui then oldGui:Destroy() end
+
+-- ========================================================================= --
+-- [MODULE 1] : AURA CONFIGURATION
+-- ========================================================================= --
+local AuraConfiguration = {
+    Colors = {
+        CosmicBlue     = Color3.fromRGB(12, 32, 110),
+        DarkMetalBlue  = Color3.fromRGB(18, 24, 52),
+        ElectricCyan   = Color3.fromRGB(0, 238, 255),
+        ElectricBlue   = Color3.fromRGB(35, 145, 255),
+        RoyalPurple    = Color3.fromRGB(115, 30, 220),
+        NeonViolet     = Color3.fromRGB(185, 65, 255),
+        PureWhite      = Color3.fromRGB(245, 252, 255),
+        DarkSilver     = Color3.fromRGB(70, 78, 95),
+        PurpleBlack    = Color3.fromRGB(28, 12, 42)
+    },
+    Timings = {
+        SpawnDuration   = 3.5,
+        PowerUpDuration = 4.0,
+        DespawnDuration = 2.5
+    }
+}
+
+-- ========================================================================= --
+-- [MODULE 2] : AURA GEOMETRY (R6/R15 + PROCEDURAL 3D BUILDERS)
+-- ========================================================================= --
+local AuraGeometry = {}
+
+function AuraGeometry.GetLimb(char, limbName)
+    if not char then return nil end
+    if limbName == "Root" then return char:FindFirstChild("HumanoidRootPart")
+    elseif limbName == "Head" then return char:FindFirstChild("Head")
+    elseif limbName == "UpperTorso" then return char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
+    elseif limbName == "LowerTorso" then return char:FindFirstChild("LowerTorso") or char:FindFirstChild("Torso")
+    elseif limbName == "LeftArm" then return char:FindFirstChild("LeftUpperArm") or char:FindFirstChild("Left Arm")
+    elseif limbName == "RightArm" then return char:FindFirstChild("RightUpperArm") or char:FindFirstChild("Right Arm")
+    end
+    return char:FindFirstChild("HumanoidRootPart")
+end
+
+function AuraGeometry.MakePart(parent, name, shape, size, color, mat, refl, trans)
+    local p = Instance.new("Part")
+    p.Name = name
+    p.Shape = shape or Enum.PartType.Block
+    p.Size = size
+    p.Color = color
+    p.Material = mat or Enum.Material.Metal
+    p.Reflectance = refl or 0.25
+    p.Transparency = trans or 0
+    p.CanCollide = false
+    p.CanTouch = false
+    p.CanQuery = false
+    p.Massless = true
+    p.CastShadow = false
+    p.TopSurface = Enum.SurfaceType.Smooth
+    p.BottomSurface = Enum.SurfaceType.Smooth
+    p.Parent = parent
+    return p
+end
+
+function AuraGeometry.MakeWedge(parent, name, size, color, mat, refl, trans)
+    local w = Instance.new("WedgePart")
+    w.Name = name
+    w.Size = size
+    w.Color = color
+    w.Material = mat or Enum.Material.Metal
+    w.Reflectance = refl or 0.3
+    w.Transparency = trans or 0
+    w.CanCollide = false
+    w.CanTouch = false
+    w.CanQuery = false
+    w.Massless = true
+    w.CastShadow = false
+    w.TopSurface = Enum.SurfaceType.Smooth
+    w.BottomSurface = Enum.SurfaceType.Smooth
+    w.Parent = parent
+    return w
+end
+
+function AuraGeometry.Weld(p0, p1, c0)
+    p1.CFrame = p0.CFrame * (c0 or CFrame.new())
+    local w = Instance.new("Weld")
+    w.Part0 = p0
+    w.Part1 = p1
+    w.C0 = c0 or CFrame.new()
+    w.Parent = p1
+    return w
+end
+
+-- Builds a 3D Hollow Ring with Metallic Outer Frame + Glowing Inner Edge
+function AuraGeometry.Build3DRing(parent, axis, name, radius, width, thick, segs, outerCol, innerCol, outerMat)
+    local step = (2 * math.pi) / segs
+    local chord = 2 * radius * math.sin(step * 0.5) + 0.03
+    local parts = {}
+    for i = 1, segs do
+        local ang = (i - 1) * step
+        local dir = CFrame.Angles(0, 0, ang)
+
+        local seg = AuraGeometry.MakePart(parent, name .. "_Outer_" .. i, Enum.PartType.Block, Vector3.new(width, chord, thick), outerCol, outerMat or Enum.Material.Metal, 0.35, 0)
+        AuraGeometry.Weld(axis, seg, dir * CFrame.new(radius, 0, 0))
+        table.insert(parts, seg)
+
+        if innerCol then
+            local innerSeg = AuraGeometry.MakePart(parent, name .. "_Inner_" .. i, Enum.PartType.Block, Vector3.new(width * 0.4, chord * 0.96, thick + 0.03), innerCol, Enum.Material.Neon, 0, 0.1)
+            AuraGeometry.Weld(axis, innerSeg, dir * CFrame.new(radius - width * 0.45, 0, 0))
+            table.insert(parts, innerSeg)
+        end
+    end
+    return parts
+end
+
+-- Builds a Double-Pointed Faceted 3D Crystal
+function AuraGeometry.BuildCrystal(parent, name, size, coreCol, accentCol)
+    local holder = AuraGeometry.MakePart(parent, name .. "_Core", Enum.PartType.Block, Vector3.new(size * 0.42, size * 0.55, size * 0.42), coreCol, Enum.Material.Neon, 0, 0.1)
+    local topTip = AuraGeometry.MakeWedge(parent, name .. "_Top", Vector3.new(size * 0.42, size * 0.45, size * 0.42), coreCol, Enum.Material.Neon, 0, 0.08)
+    AuraGeometry.Weld(holder, topTip, CFrame.new(0, size * 0.48, 0))
+    local botTip = AuraGeometry.MakeWedge(parent, name .. "_Bot", Vector3.new(size * 0.42, size * 0.45, size * 0.42), accentCol, Enum.Material.Metal, 0.4, 0)
+    AuraGeometry.Weld(holder, botTip, CFrame.new(0, -size * 0.48, 0) * CFrame.Angles(math.rad(180), 0, 0))
+    return holder
+end
+
+-- ========================================================================= --
+-- [MODULE 3] : AURA EFFECTS (PARTICLES, BEAMS, LIGHTING)
+-- ========================================================================= --
+local AuraEffects = {}
+
+function AuraEffects.AddLight(parent, name, color, range, brightness)
+    local l = Instance.new("PointLight")
+    l.Name = name
+    l.Color = color
+    l.Range = range
+    l.Brightness = brightness
+    l.Parent = parent
+    return l
+end
+
+function AuraEffects.AddParticles(parent, col1, col2, rate, sizeStart, speedMin, speedMax, lifeMin, lifeMax)
+    local pe = Instance.new("ParticleEmitter")
+    pe.Texture = "rbxassetid://243660364"
+    pe.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, col1),
+        ColorSequenceKeypoint.new(1, col2 or col1)
+    })
+    pe.Size = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, sizeStart or 0.18),
+        NumberSequenceKeypoint.new(1, 0)
+    })
+    pe.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.1),
+        NumberSequenceKeypoint.new(1, 1)
+    })
+    pe.Rate = rate or 16
+    pe.Speed = NumberRange.new(speedMin or 1, speedMax or 2.8)
+    pe.Lifetime = NumberRange.new(lifeMin or 0.5, lifeMax or 1.1)
+    pe.SpreadAngle = Vector2.new(180, 180)
+    pe.LightEmission = 1
+    pe.Parent = parent
+    return pe
+end
+
+function AuraEffects.CreateBeam(parent, name, att0, att1, col1, col2, width, curve0, curve1)
+    local b = Instance.new("Beam")
+    b.Name = name
+    b.Attachment0 = att0
+    b.Attachment1 = att1
+    b.Color = ColorSequence.new(col1, col2 or col1)
+    b.Width0 = width or 0.14
+    b.Width1 = width or 0.14
+    b.CurveSize0 = curve0 or 1.2
+    b.CurveSize1 = curve1 or -1.2
+    b.LightEmission = 1
+    b.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.6),
+        NumberSequenceKeypoint.new(0.5, 0.1),
+        NumberSequenceKeypoint.new(1, 0.6)
+    })
+    b.Parent = parent
+    return b
+end
+
+function AuraEffects.Burst(parent, color, count)
+    if not parent then return end
+    local pe = AuraEffects.AddParticles(parent, color, AuraConfiguration.Colors.PureWhite, 0, 0.35, 5, 11, 0.4, 0.85)
+    pe:Emit(count or 35)
+    task.delay(1.1, function() if pe and pe.Parent then pe:Destroy() end end)
+end
+
+-- ========================================================================= --
+-- [MODULE 4 & 5] : AURA BUILDER, ANIMATION & CONTROLLER
+-- ========================================================================= --
+local AuraController = {
+    Active = nil
+}
+
+function AuraController.Spawn(char)
+    if AuraController.Active then
+        AuraController.Despawn(true)
+    end
+
+    local root = AuraGeometry.GetLimb(char, "Root")
+    local head = AuraGeometry.GetLimb(char, "Head")
+    local uTorso = AuraGeometry.GetLimb(char, "UpperTorso")
+    local lArm = AuraGeometry.GetLimb(char, "LeftArm")
+    local rArm = AuraGeometry.GetLimb(char, "RightArm")
+    if not root or not head or not uTorso then return end
+
+    local Col = AuraConfiguration.Colors
+
+    -- Exact Requested Model Hierarchy
+    local rootModel = Instance.new("Model", char)
+    rootModel.Name = "ZAYN_InfinityGodAura"
+
+    local fGround   = Instance.new("Folder", rootModel); fGround.Name   = "GroundDimensionCircle"
+    local fLower    = Instance.new("Folder", rootModel); fLower.Name    = "LowerEnergyRings"
+    local fSixRings = Instance.new("Folder", rootModel); fSixRings.Name = "SixDimensionRings"
+    local fEye      = Instance.new("Folder", rootModel); fEye.Name      = "CosmicEye"
+    local fCrystals = Instance.new("Folder", rootModel); fCrystals.Name = "FloatingCrystals"
+    local fTendrils = Instance.new("Folder", rootModel); fTendrils.Name = "EnergyTendrils"
+    local fShell    = Instance.new("Folder", rootModel); fShell.Name    = "BodyEnergyShell"
+    local fLightFX  = Instance.new("Folder", rootModel); fLightFX.Name  = "LightningEffects"
+    local fLights   = Instance.new("Folder", rootModel); fLights.Name   = "AuraLighting"
+    local fSpawnFX  = Instance.new("Folder", rootModel); fSpawnFX.Name  = "SpawnEffects"
+    local fPowerFX  = Instance.new("Folder", rootModel); fPowerFX.Name  = "PowerUpEffects"
+    local fDespFX   = Instance.new("Folder", rootModel); fDespFX.Name   = "DespawnEffects"
+
+    local state = {
+        Model = rootModel,
+        Conn = nil,
+        Phase = "Spawning",
+        PowerUpTimer = 0,
+        EnhancedIdle = false,
+        Lights = {},
+        Beams = {},
+        LightningBeams = {},
+        Crystals = {},
+        SixRingWelds = {},
+        GroundSymbols = {}
+    }
+
+    -- 0.0 - 0.5s: White Energy Point beneath Character
+    local groundCenter = AuraGeometry.MakePart(fSpawnFX, "SpawnOriginPoint", Enum.PartType.Ball, Vector3.new(0.4, 0.4, 0.4), Col.PureWhite, Enum.Material.Neon, 0, 0)
+    local groundCenterWeld = AuraGeometry.Weld(root, groundCenter, CFrame.new(0, -2.85, 0))
+    AuraEffects.Burst(groundCenter, Col.PureWhite, 25)
+
+    -- ===================================================================== --
+    -- LAYER 1 & 2: GROUND DIMENSIONAL CIRCLE (12, 9, 5 Studs)
+    -- ===================================================================== --
+    local gOuterAxis = AuraGeometry.MakePart(fGround, "GroundOuterAxis", Enum.PartType.Ball, Vector3.new(0.1, 0.1, 0.1), Col.CosmicBlue, Enum.Material.Metal, 0, 1)
+    local gOuterW = AuraGeometry.Weld(groundCenter, gOuterAxis, CFrame.Angles(math.rad(90), 0, 0))
+
+    local gMidAxis = AuraGeometry.MakePart(fLower, "GroundMidAxis", Enum.PartType.Ball, Vector3.new(0.1, 0.1, 0.1), Col.ElectricBlue, Enum.Material.Neon, 0, 1)
+    local gMidW = AuraGeometry.Weld(groundCenter, gMidAxis, CFrame.new(0, 0.06, 0) * CFrame.Angles(math.rad(90), 0, 0))
+
+    local gInnerAxis = AuraGeometry.MakePart(fLower, "GroundInnerAxis", Enum.PartType.Ball, Vector3.new(0.1, 0.1, 0.1), Col.NeonViolet, Enum.Material.Neon, 0, 1)
+    local gInnerW = AuraGeometry.Weld(groundCenter, gInnerAxis, CFrame.new(0, 0.12, 0) * CFrame.Angles(math.rad(90), 0, 0))
+
+    -- Outer Ring (12 studs dia -> rad 6.0), Middle (9 -> rad 4.5), Inner (5 -> rad 2.5)
+    AuraGeometry.Build3DRing(fGround, gOuterAxis, "OuterGroundRing", 6.0, 0.24, 0.12, 32, Col.DarkMetalBlue, Col.ElectricCyan, Enum.Material.Metal)
+    AuraGeometry.Build3DRing(fLower,  gMidAxis,   "MidGroundRing",   4.5, 0.18, 0.10, 28, Col.ElectricBlue, Col.ElectricCyan, Enum.Material.Neon)
+    AuraGeometry.Build3DRing(fLower,  gInnerAxis, "InnerGroundRing", 2.5, 0.14, 0.10, 20, Col.NeonViolet, Col.PureWhite, Enum.Material.Neon)
+
+    -- 24 Radial Energy Segments
+    for i = 1, 24 do
+        local ang = math.rad((i - 1) * 15)
+        local seg = AuraGeometry.MakePart(fGround, "RadialSeg_" .. i, Enum.PartType.Block, Vector3.new(0.08, 1.15, 0.06), Col.ElectricCyan, Enum.Material.Neon, 0, 0.2)
+        AuraGeometry.Weld(gOuterAxis, seg, CFrame.Angles(0, 0, ang) * CFrame.new(0, 5.25, 0))
+    end
+
+    -- 12 Triangular Geometric Symbols
+    for i = 1, 12 do
+        local ang = math.rad((i - 1) * 30)
+        local sym = AuraGeometry.MakeWedge(fGround, "GeoSymbol_" .. i, Vector3.new(0.12, 0.65, 0.45), Col.NeonViolet, Enum.Material.Neon, 0, 0.15)
+        AuraGeometry.Weld(gMidAxis, sym, CFrame.Angles(0, 0, ang) * CFrame.new(0, 3.5, 0))
+        table.insert(state.GroundSymbols, sym)
+    end
+
+    -- 8 Floating Crystal Nodes on Ground Circle + Attachments for Tendrils
+    local groundAtts = {}
+    for i = 1, 8 do
+        local ang = math.rad((i - 1) * 45)
+        local node = AuraGeometry.BuildCrystal(fGround, "GroundCrystal_" .. i, 0.45, Col.ElectricCyan, Col.DarkMetalBlue)
+        AuraGeometry.Weld(gOuterAxis, node, CFrame.Angles(0, 0, ang) * CFrame.new(0, 6.0, -0.35) * CFrame.Angles(math.rad(-90), 0, 0))
+        local att = Instance.new("Attachment", node)
+        table.insert(groundAtts, att)
+    end
+
+    -- ===================================================================== --
+    -- LAYER 5: SIX DIMENSIONAL RINGS (5-8 Studs Diameter, 3D Geometry)
+    -- ===================================================================== --
+    local ringConfigs = {
+        { name = "UpperRing1", rad = 2.8, thick = 0.18, offset = CFrame.new(-1.3, 1.2, 1.5),  tilt = CFrame.Angles(0, math.rad(-18), 0), speed = 55,  col = Col.ElectricCyan },
+        { name = "UpperRing2", rad = 2.8, thick = 0.18, offset = CFrame.new(1.3, 1.2, 1.5),   tilt = CFrame.Angles(0, math.rad(18), 0),  speed = -55, col = Col.NeonViolet },
+        { name = "LowerRing1", rad = 2.6, thick = 0.16, offset = CFrame.new(0, -0.6, 0),      tilt = CFrame.Angles(math.rad(75), math.rad(15), 0), speed = 70,  col = Col.ElectricBlue },
+        { name = "LowerRing2", rad = 3.1, thick = 0.16, offset = CFrame.new(0, -0.8, 0),      tilt = CFrame.Angles(math.rad(-75), math.rad(-15), 0), speed = -65, col = Col.RoyalPurple },
+        { name = "HeadRing",   rad = 2.5, thick = 0.16, offset = CFrame.new(0, 3.3, 0.2),     tilt = CFrame.Angles(math.rad(82), 0, 0),  speed = 45,  col = Col.PureWhite },
+        { name = "OuterTilt",  rad = 4.0, thick = 0.24, offset = CFrame.new(0, 0.8, 0.6),     tilt = CFrame.Angles(math.rad(25), math.rad(20), 0), speed = -32, col = Col.ElectricCyan }
+    }
+
+    local upperAtts = {}
+    for idx, rc in ipairs(ringConfigs) do
+        local ax = AuraGeometry.MakePart(fSixRings, rc.name .. "_Axis", Enum.PartType.Ball, Vector3.new(0.12, 0.12, 0.12), Col.DarkMetalBlue, Enum.Material.Metal, 0, 1)
+        local w = AuraGeometry.Weld(root, ax, rc.offset * rc.tilt)
+        AuraGeometry.Build3DRing(fSixRings, ax, rc.name, rc.rad, rc.thick, rc.thick, 24, Col.DarkMetalBlue, rc.col, Enum.Material.Metal)
+
+        -- 8 Energy Nodes + 4 Floating Crystal Attachments per Ring
+        for n = 1, 8 do
+            local ang = math.rad((n - 1) * 45)
+            local node = AuraGeometry.MakePart(fSixRings, rc.name .. "_Node" .. n, Enum.PartType.Ball, Vector3.new(0.18, 0.18, 0.18), Col.PureWhite, Enum.Material.Neon)
+            AuraGeometry.Weld(ax, node, CFrame.Angles(0, 0, ang) * CFrame.new(0, rc.rad, 0))
+            if n % 2 == 1 then
+                local cr = AuraGeometry.BuildCrystal(fSixRings, rc.name .. "_Crys" .. n, 0.35, rc.col, Col.DarkMetalBlue)
+                AuraGeometry.Weld(ax, cr, CFrame.Angles(0, 0, ang) * CFrame.new(0, rc.rad + 0.38, 0))
+                if idx <= 2 or idx == 6 then
+                    local att = Instance.new("Attachment", cr)
+                    table.insert(upperAtts, att)
+                end
+            end
+        end
+        table.insert(state.SixRingWelds, { weld = w, cfg = rc, axis = ax })
+    end
+
+    -- ===================================================================== --
+    -- LAYER 6: GIANT COSMIC EYE ABOVE HEAD (3.5W x 2.2H x 0.8D)
+    -- ===================================================================== --
+    local eyePivot = AuraGeometry.MakePart(fEye, "CosmicEyePivot", Enum.PartType.Ball, Vector3.new(0.15, 0.15, 0.15), Col.PureWhite, Enum.Material.Neon, 0, 1)
+    local eyeWeld = AuraGeometry.Weld(head, eyePivot, CFrame.new(0, 3.6, 0.6))
+
+    -- Layered Metallic Eyelids (Top & Bottom Sculpted Arcs)
+    local topLid = AuraGeometry.MakePart(fEye, "TopEyelid", Enum.PartType.Block, Vector3.new(3.5, 0.32, 0.75), Col.DarkSilver, Enum.Material.Metal, 0.4)
+    local topLidW = AuraGeometry.Weld(eyePivot, topLid, CFrame.new(0, 0.95, 0))
+    local botLid = AuraGeometry.MakePart(fEye, "BotEyelid", Enum.PartType.Block, Vector3.new(3.5, 0.32, 0.75), Col.DarkSilver, Enum.Material.Metal, 0.4)
+    local botLidW = AuraGeometry.Weld(eyePivot, botLid, CFrame.new(0, -0.95, 0))
+
+    -- Inner Electric Blue Frame
+    local eyeFrame = AuraGeometry.MakePart(fEye, "EyeInnerFrame", Enum.PartType.Cylinder, Vector3.new(0.55, 2.15, 2.15), Col.ElectricBlue, Enum.Material.Neon, 0, 0.25)
+    AuraGeometry.Weld(eyePivot, eyeFrame, CFrame.Angles(0, math.rad(90), 0))
+
+    -- Rotating Glowing Iris (Violet & Cyan)
+    local irisAxis = AuraGeometry.MakePart(fEye, "IrisAxis", Enum.PartType.Ball, Vector3.new(0.1, 0.1, 0.1), Col.NeonViolet, Enum.Material.Neon, 0, 1)
+    local irisWeld = AuraGeometry.Weld(eyePivot, irisAxis)
+    local irisDisc = AuraGeometry.MakePart(fEye, "CosmicIris", Enum.PartType.Cylinder, Vector3.new(0.65, 1.55, 1.55), Col.NeonViolet, Enum.Material.Neon, 0, 0.1)
+    AuraGeometry.Weld(irisAxis, irisDisc, CFrame.Angles(0, math.rad(90), 0))
+    AuraGeometry.Build3DRing(fEye, irisAxis, "IrisCyanRing", 0.58, 0.10, 0.70, 16, Col.ElectricCyan, nil, Enum.Material.Neon)
+
+    -- Pulsing Pure White Pupil
+    local pupil = AuraGeometry.MakePart(fEye, "CosmicPupil", Enum.PartType.Ball, Vector3.new(0.68, 0.68, 0.80), Col.PureWhite, Enum.Material.Neon)
+    AuraGeometry.Weld(eyePivot, pupil)
+
+    -- 12 Radial Crystal Spikes + 8 Floating Energy Fragments
+    for i = 1, 12 do
+        local ang = math.rad((i - 1) * 30)
+        local spike = AuraGeometry.MakeWedge(fEye, "EyeSpike_" .. i, Vector3.new(0.18, 0.95, 0.28), Col.PurpleBlack, Enum.Material.Metal, 0.4)
+        AuraGeometry.Weld(eyePivot, spike, CFrame.Angles(0, 0, ang) * CFrame.new(0, 1.65, 0))
+    end
+    for i = 1, 8 do
+        local ang = math.rad((i - 1) * 45)
+        local frag = AuraGeometry.MakePart(fEye, "EyeFragment_" .. i, Enum.PartType.Block, Vector3.new(0.22, 0.22, 0.22), Col.ElectricCyan, Enum.Material.Neon)
+        AuraGeometry.Weld(irisAxis, frag, CFrame.Angles(0, 0, ang) * CFrame.new(0, 2.35, 0) * CFrame.Angles(0, 0, math.rad(45)))
+    end
+
+    -- ===================================================================== --
+    -- LAYER 3: 16 FLOATING COSMIC CRYSTALS (4 Large, 6 Med, 6 Small)
+    -- ===================================================================== --
+    local crystalSpecs = {
+        -- 4 Behind Shoulders (Large 1.2)
+        { sz = 1.2, col = Col.ElectricBlue, y = 1.6, rad = 2.6, ph = 0.4 },
+        { sz = 1.2, col = Col.ElectricBlue, y = 1.6, rad = 2.6, ph = 2.7 },
+        { sz = 1.2, col = Col.NeonViolet,   y = 2.1, rad = 3.0, ph = 1.2 },
+        { sz = 1.2, col = Col.NeonViolet,   y = 2.1, rad = 3.0, ph = 2.0 },
+        -- 4 Around Waist (Medium 0.8)
+        { sz = 0.8, col = Col.ElectricBlue, y = 0.0, rad = 2.8, ph = 0.0 },
+        { sz = 0.8, col = Col.ElectricBlue, y = 0.0, rad = 2.8, ph = 1.57 },
+        { sz = 0.8, col = Col.NeonViolet,   y = 0.0, rad = 2.8, ph = 3.14 },
+        { sz = 0.8, col = Col.PureWhite,    y = 0.0, rad = 2.8, ph = 4.71 },
+        -- 4 Around Legs (2 Med 0.8, 2 Small 0.45)
+        { sz = 0.8,  col = Col.ElectricBlue, y = -1.6, rad = 2.5, ph = 0.8 },
+        { sz = 0.8,  col = Col.NeonViolet,   y = -1.6, rad = 2.5, ph = 2.4 },
+        { sz = 0.45, col = Col.ElectricBlue, y = -1.8, rad = 3.2, ph = 3.9 },
+        { sz = 0.45, col = Col.PureWhite,    y = -1.8, rad = 3.2, ph = 5.4 },
+        -- 4 Above Character (Small 0.45)
+        { sz = 0.45, col = Col.ElectricBlue, y = 3.4, rad = 2.4, ph = 0.5 },
+        { sz = 0.45, col = Col.ElectricBlue, y = 3.4, rad = 2.4, ph = 2.1 },
+        { sz = 0.45, col = Col.NeonViolet,   y = 3.7, rad = 2.9, ph = 3.6 },
+        { sz = 0.45, col = Col.PureWhite,    y = 3.7, rad = 2.9, ph = 5.1 }
+    }
+
+    local crystalAtts = {}
+    for i, cs in ipairs(crystalSpecs) do
+        local cr = AuraGeometry.BuildCrystal(fCrystals, "CosmicCrystal_" .. i, cs.sz, cs.col, Col.DarkMetalBlue)
+        local w = AuraGeometry.Weld(root, cr, CFrame.new(math.cos(cs.ph) * cs.rad, cs.y, math.sin(cs.ph) * cs.rad))
+        table.insert(state.Crystals, { part = cr, weld = w, cfg = cs })
+        if i <= 8 then
+            table.insert(crystalAtts, Instance.new("Attachment", cr))
+        end
+    end
+
+    -- Thin Energy Beams connecting selected crystals
+    for i = 1, #crystalAtts - 1 do
+        local b = AuraEffects.CreateBeam(fCrystals, "CrystalLink_" .. i, crystalAtts[i], crystalAtts[i + 1], Col.ElectricCyan, Col.NeonViolet, 0.06, 0.4, -0.4)
+        table.insert(state.Beams, b)
+    end
+
+    -- ===================================================================== --
+    -- LAYER 4 & 7: 12 ENERGY TENDRILS, LIGHTNING & BODY ENERGY SHELL
+    -- ===================================================================== --
+    for i = 1, 12 do
+        local gAtt = groundAtts[((i - 1) % #groundAtts) + 1]
+        local uAtt = upperAtts[((i - 1) % #upperAtts) + 1]
+        if gAtt and uAtt then
+            local isLightning = (i % 3 == 0)
+            local b = AuraEffects.CreateBeam(
+                isLightning and fLightFX or fTendrils,
+                isLightning and ("LightningArc_" .. i) or ("EnergyTendril_" .. i),
+                gAtt, uAtt,
+                isLightning and Col.PureWhite or Col.ElectricBlue,
+                isLightning and Col.NeonViolet or Col.ElectricCyan,
+                isLightning and 0.18 or 0.12,
+                (i % 2 == 0) and 2.2 or -2.2,
+                (i % 2 == 0) and -1.8 or 1.8
+            )
+            if isLightning then
+                table.insert(state.LightningBeams, b)
+            else
+                table.insert(state.Beams, b)
+            end
+        end
+    end
+
+    -- Body Energy Shell (Subtle Arcs, Torso Lines, Arm Trails, Feet Bursts)
+    local torsoRingAxis = AuraGeometry.MakePart(fShell, "TorsoShellAxis", Enum.PartType.Ball, Vector3.new(0.1, 0.1, 0.1), Col.ElectricCyan, Enum.Material.Neon, 0, 1)
+    local torsoShellW = AuraGeometry.Weld(uTorso, torsoRingAxis, CFrame.Angles(math.rad(90), 0, 0))
+    AuraGeometry.Build3DRing(fShell, torsoRingAxis, "TorsoCyanLine", 1.35, 0.05, 0.05, 16, Col.ElectricCyan, nil, Enum.Material.Neon)
+    AuraEffects.AddParticles(uTorso, Col.ElectricCyan, Col.NeonViolet, 14, 0.14, 0.8, 2.0, 0.4, 0.9)
+    AuraEffects.AddParticles(groundCenter, Col.NeonViolet, Col.ElectricCyan, 18, 0.22, 1.5, 3.5, 0.5, 1.0)
+
+    if lArm and rArm then
+        for _, arm in ipairs({lArm, rArm}) do
+            local a0 = Instance.new("Attachment", arm); a0.Position = Vector3.new(0, 0.5, 0)
+            local a1 = Instance.new("Attachment", arm); a1.Position = Vector3.new(0, -0.5, 0)
+            local tr = Instance.new("Trail", fShell)
+            tr.Attachment0 = a0; tr.Attachment1 = a1
+            tr.Color = ColorSequence.new(Col.ElectricCyan, Col.NeonViolet)
+            tr.Lifetime = 0.4; tr.LightEmission = 1
+        end
+    end
+
+    -- ===================================================================== --
+    -- LIGHTING DESIGN (3 Cyan, 2 Violet, 1 White at Eye, 1 Blue at Feet)
+    -- ===================================================================== --
+    table.insert(state.Lights, AuraEffects.AddLight(groundCenter, "FeetBlueLight", Col.ElectricBlue, 16, 2.2))
+    table.insert(state.Lights, AuraEffects.AddLight(eyePivot, "EyeWhiteLight", Col.PureWhite, 14, 2.4))
+    for i = 1, 3 do
+        local p = AuraGeometry.MakePart(fLights, "CyanLightNode_" .. i, Enum.PartType.Ball, Vector3.new(0.1, 0.1, 0.1), Col.ElectricCyan, Enum.Material.Neon, 0, 1)
+        AuraGeometry.Weld(root, p, CFrame.Angles(0, math.rad((i - 1) * 120), 0) * CFrame.new(0, 0.5, 2.5))
+        table.insert(state.Lights, AuraEffects.AddLight(p, "CyanLight_" .. i, Col.ElectricCyan, 12, 1.4))
+    end
+    for i = 1, 2 do
+        local p = AuraGeometry.MakePart(fLights, "VioletLightNode_" .. i, Enum.PartType.Ball, Vector3.new(0.1, 0.1, 0.1), Col.NeonViolet, Enum.Material.Neon, 0, 1)
+        AuraGeometry.Weld(root, p, CFrame.new(i == 1 and -2.0 or 2.0, 1.2, 2.2))
+        table.insert(state.Lights, AuraEffects.AddLight(p, "VioletLight_" .. i, Col.NeonViolet, 14, 1.6))
+    end
+
+    -- ===================================================================== --
+    -- MASTER ANIMATION LOOP (SPAWN -> IDLE -> GOD MODE POWER-UP -> DESPAWN)
+    -- ===================================================================== --
+    local t = 0
+    state.Conn = RunService.RenderStepped:Connect(function(dt)
+        if not rootModel or not rootModel.Parent or not root.Parent then
+            if state.Conn then state.Conn:Disconnect() end
+            return
+        end
+
+        t += dt
+        local isPowerUp = state.PowerUpTimer > 0
+        if isPowerUp then
+            state.PowerUpTimer = math.max(0, state.PowerUpTimer - dt)
+            if state.PowerUpTimer == 0 then
+                state.EnhancedIdle = true
+            end
+        end
+
+        local speedMult = isPowerUp and 3.2 or (state.EnhancedIdle and 1.35 or 1.0)
+        local expandMult = isPowerUp and 1.45 or (state.EnhancedIdle and 1.1 or 1.0)
+
+        -- 1. Ground Rings Rotation + Sequential Symbol Illumination
+        gOuterW.C0 = CFrame.Angles(math.rad(90), 0, math.rad((t * 25 * speedMult) % 360))
+        gMidW.C0   = CFrame.new(0, 0.06, 0) * CFrame.Angles(math.rad(90), 0, math.rad((-t * 42 * speedMult) % 360))
+        gInnerW.C0 = CFrame.new(0, 0.12, 0) * CFrame.Angles(math.rad(90), 0, math.rad((t * 18 * speedMult) % 360))
+
+        local activeSym = (math.floor(t * 6) % #state.GroundSymbols) + 1
+        for i, sym in ipairs(state.GroundSymbols) do
+            sym.Transparency = (i == activeSym or isPowerUp) and 0 or 0.45
+        end
+
+        -- 2. Six Dimensional Rings Independent Counter-Rotation & Tilt
+        for _, rw in ipairs(state.SixRingWelds) do
+            local spin = math.rad((t * rw.cfg.speed * speedMult) % 360)
+            local slowTilt = CFrame.Angles(math.sin(t * 0.8) * 0.08, math.cos(t * 0.7) * 0.08, 0)
+            rw.weld.C0 = rw.cfg.offset * rw.cfg.tilt * slowTilt * CFrame.Angles(0, 0, spin)
+        end
+
+        -- 3. Cosmic Eye Movement, Iris Rotation & Pupil Pulse
+        local eyeHover = math.sin(t * 2.0) * 0.16
+        eyeWeld.C0 = CFrame.new(0, 3.6 + eyeHover, 0.6)
+        irisWeld.C0 = CFrame.Angles(0, 0, math.rad((t * 40 * speedMult) % 360))
+
+        local lidGap = isPowerUp and 1.18 or 0.95
+        topLidW.C0 = CFrame.new(0, lidGap, 0)
+        botLidW.C0 = CFrame.new(0, -lidGap, 0)
+
+        local pupilPulse = (isPowerUp and 0.92 or 0.68) + math.sin(t * 5) * 0.08
+        pupil.Size = Vector3.new(pupilPulse, pupilPulse, 0.82)
+
+        -- 4. 16 Floating Crystals Independent Orbit & Multi-Axis Rotation
+        for _, cr in ipairs(state.Crystals) do
+            local ang = cr.cfg.ph + t * 0.9 * speedMult
+            local r = cr.cfg.rad * expandMult + math.sin(t * 2.1 + cr.cfg.ph) * 0.15
+            local y = cr.cfg.y + math.sin(t * 2.4 + cr.cfg.ph) * 0.22
+            cr.weld.C0 = CFrame.new(math.cos(ang) * r, y, math.sin(ang) * r) * CFrame.Angles(t * 1.8, t * 1.4, t * 0.9)
+        end
+
+        -- 5. Torso Shell Spin & Irregular Lightning Flashes
+        torsoShellW.C0 = CFrame.Angles(math.rad(90), 0, math.rad((t * 95) % 360))
+        for _, lb in ipairs(state.LightningBeams) do
+            lb.Enabled = isPowerUp or (math.random() > 0.72)
+        end
+
+        -- 6. Synchronized Light Pulses (3s Ground Pulse + Power-Up Surge)
+        local pulse3s = math.sin((t / 3) * math.pi * 2) * 0.45
+        for _, l in ipairs(state.Lights) do
+            l.Brightness = (isPowerUp and 3.4 or 1.8) + pulse3s
+        end
+    end)
+
+    AuraController.Active = state
+end
+
+function AuraController.TriggerPowerUp()
+    local st = AuraController.Active
+    if not st or not st.Model or not st.Model.Parent then return end
+    st.PowerUpTimer = AuraConfiguration.Timings.PowerUpDuration
+
+    local root = AuraGeometry.GetLimb(LocalPlayer.Character, "Root")
+    local powerFolder = st.Model:FindFirstChild("PowerUpEffects")
+    if root and powerFolder then
+        -- Expanding Circular Shockwave (Visual Only)
+        local wave = AuraGeometry.MakePart(powerFolder, "GodModeShockwave", Enum.PartType.Cylinder, Vector3.new(0.25, 2, 2), AuraConfiguration.Colors.ElectricCyan, Enum.Material.Neon, 0, 0.1)
+        AuraGeometry.Weld(root, wave, CFrame.new(0, -2.5, 0) * CFrame.Angles(0, 0, math.rad(90)))
+        AuraEffects.Burst(root, AuraConfiguration.Colors.NeonViolet, 55)
+        AuraEffects.Burst(root, AuraConfiguration.Colors.PureWhite, 35)
+
+        local tw = TweenService:Create(wave, TweenInfo.new(1.1, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+            Size = Vector3.new(0.15, 28, 28),
+            Transparency = 1
+        })
+        tw:Play()
+        tw.Completed:Connect(function()
+            if wave and wave.Parent then wave:Destroy() end
+        end)
+    end
+end
+
+function AuraController.Despawn(instant)
+    local st = AuraController.Active
+    if not st then return end
+    AuraController.Active = nil
+
+    if st.Conn then st.Conn:Disconnect() end
+    if instant or not st.Model or not st.Model.Parent then
+        if st.Model then st.Model:Destroy() end
+        return
+    end
+
+    -- 2.5s Smooth Despawn Collapse + Final White Burst
+    local root = AuraGeometry.GetLimb(LocalPlayer.Character, "Root")
+    if root then
+        AuraEffects.Burst(root, AuraConfiguration.Colors.PureWhite, 50)
+    end
+    for _, desc in ipairs(st.Model:GetDescendants()) do
+        if desc:IsA("BasePart") then
+            TweenService:Create(desc, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }):Play()
+        elseif desc:IsA("Beam") or desc:IsA("ParticleEmitter") or desc:IsA("PointLight") then
+            desc.Enabled = false
+        end
+    end
+    task.delay(1.3, function()
+        if st.Model and st.Model.Parent then st.Model:Destroy() end
+    end)
+end
+
+-- ========================================================================= --
+-- [OBSIDIAN GLASS CONTROL BAR] : SPAWN | GOD MODE | DESPAWN
+-- ========================================================================= --
+local sg = Instance.new("ScreenGui", UI_PARENT)
+sg.Name = "ZaynInfinityGodUI"
+sg.ResetOnSpawn = false
+
+local bar = Instance.new("Frame", sg)
+bar.Size = UDim2.new(0, 310, 0, 82)
+bar.Position = UDim2.new(0.5, -155, 0.04, 0)
+bar.BackgroundColor3 = Color3.fromRGB(10, 12, 20)
+bar.BackgroundTransparency = 0.08
+Instance.new("UICorner", bar).CornerRadius = UDim.new(0, 14)
+local stroke = Instance.new("UIStroke", bar)
+stroke.Color = AuraConfiguration.Colors.ElectricCyan
+stroke.Thickness = 1.5
+
+local title = Instance.new("TextLabel", bar)
+title.Size = UDim2.new(1, -30, 0, 28)
+title.Position = UDim2.new(0, 12, 0, 2)
+title.BackgroundTransparency = 1
+title.Text = "👁️ ZAYN • SIX EYES INFINITY GOD AURA"
+title.Font = Enum.Font.GothamBlack
+title.TextSize = 11
+title.TextColor3 = AuraConfiguration.Colors.ElectricCyan
+title.TextXAlignment = Enum.TextXAlignment.Left
+
+local closeBtn = Instance.new("TextButton", bar)
+closeBtn.Size = UDim2.new(0, 24, 0, 24)
+closeBtn.Position = UDim2.new(1, -28, 0, 4)
+closeBtn.BackgroundTransparency = 1
+closeBtn.Text = "✕"
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 12
+closeBtn.TextColor3 = Color3.fromRGB(200, 205, 220)
+closeBtn.MouseButton1Click:Connect(function()
+    AuraController.Despawn(true)
+    sg:Destroy()
+end)
+
+-- Draggable Bar
+local dragging, dragStart, startPos = false, nil, nil
+title.InputBegan:Connect(function(ip)
+    if ip.UserInputType == Enum.UserInputType.MouseButton1 or ip.UserInputType == Enum.UserInputType.Touch then
+        dragging = true; dragStart = ip.Position; startPos = bar.Position
+    end
+end)
+UserInputService.InputChanged:Connect(function(ip)
+    if dragging and (ip.UserInputType == Enum.UserInputType.MouseMovement or ip.UserInputType == Enum.UserInputType.Touch) then
+        local d = ip.Position - dragStart
+        bar.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+    end
+end)
+UserInputService.InputEnded:Connect(function(ip)
+    if ip.UserInputType == Enum.UserInputType.MouseButton1 or ip.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
+
+local function makeBtn(xPos, w, text, bgCol, onClick)
+    local b = Instance.new("TextButton", bar)
+    b.Size = UDim2.new(0, w, 0, 34)
+    b.Position = UDim2.new(0, xPos, 0, 38)
+    b.BackgroundColor3 = bgCol
+    b.Text = text
+    b.Font = Enum.Font.GothamBlack
+    b.TextSize = 10
+    b.TextColor3 = Color3.fromRGB(255, 255, 255)
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+    b.MouseButton1Click:Connect(onClick)
+    return b
+end
+
+makeBtn(10, 92, "✨ SPAWN", Color3.fromRGB(0, 145, 230), function()
+    if LocalPlayer.Character then
+        AuraController.Spawn(LocalPlayer.Character)
+    end
+end)
+
+makeBtn(108, 100, "⚡ GOD MODE", Color3.fromRGB(130, 40, 235), function()
+    if not AuraController.Active and LocalPlayer.Character then
+        AuraController.Spawn(LocalPlayer.Character)
+    end
+    AuraController.TriggerPowerUp()
+end)
+
+makeBtn(214, 86, "🌀 DESPAWN", Color3.fromRGB(180, 40, 75), function()
+    AuraController.Despawn(false)
+end)
+
+-- Auto-Spawn on Execute
+if LocalPlayer.Character then
+    AuraController.Spawn(LocalPlayer.Character)
+end
