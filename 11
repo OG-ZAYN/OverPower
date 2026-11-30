@@ -1,0 +1,592 @@
+-- ========================================================================= --
+-- 👑 ZAYN SOCIAL V102.0 – ULTRA MYTHIC ADDITIVE UPGRADE                     --
+-- Adds:                                                                     --
+--   1. Profile Theme: infinity_god_emperor (infinity_cosmic_emperor anim)   --
+--   2. VIP Avatar Decoration: infinity_celestial_god_aura (vip_infinity_god)--
+-- Additive Only: Does NOT remove or overwrite existing Z100 systems.        --
+-- ========================================================================= --
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+-- Ensure Z100 Namespace Exists (Hooks into your existing Z100 global/local table)
+local Z100 = rawget(_G, "Z100") or _G.Z100 or {}
+Z100.Catalog = Z100.Catalog or {}
+Z100.Catalog.ProfileThemes = Z100.Catalog.ProfileThemes or {}
+Z100.Catalog.ProfileThemeMap = Z100.Catalog.ProfileThemeMap or {}
+Z100.Catalog.Decorations = Z100.Catalog.Decorations or {}
+Z100.Catalog.DecorationMap = Z100.Catalog.DecorationMap or {}
+Z100.Anim = Z100.Anim or {}
+Z100.FX = Z100.FX or {}
+Z100.FX.Renderers = Z100.FX.Renderers or {}
+
+-- ========================================================================= --
+-- [PART 1 & 3] : REGISTER NEW PROFILE THEME (infinity_god_emperor)
+-- ========================================================================= --
+local INFINITY_GOD_EMPEROR_THEME = {
+    Id          = "infinity_god_emperor",
+    Name        = "INFINITY GOD EMPEROR",
+    DisplayName = "INFINITY GOD EMPEROR",
+    Category    = "ULTRA MYTHIC",
+    Tag         = "GOD TIER",
+    Price       = 300,
+    PriceText   = "Rs.300",
+    AnimStyle   = "infinity_cosmic_emperor",
+    Description = "Deep cosmic nebula, triple animated border, orbital portal & golden stardust.",
+    Colors = {
+        Bg1      = Color3.fromRGB(3, 3, 10),
+        Bg2      = Color3.fromRGB(35, 8, 75),
+        CardBg   = Color3.fromRGB(10, 9, 24),
+        Border1  = Color3.fromRGB(255, 205, 65),
+        Border2  = Color3.fromRGB(0, 225, 255),
+        Accent   = Color3.fromRGB(190, 45, 255),
+        Accent2  = Color3.fromRGB(0, 225, 255),
+        Particle = Color3.fromRGB(190, 45, 255),
+        Sparkle  = Color3.fromRGB(255, 220, 130)
+    }
+}
+
+if not Z100.Catalog.ProfileThemeMap["infinity_god_emperor"] then
+    table.insert(Z100.Catalog.ProfileThemes, INFINITY_GOD_EMPEROR_THEME)
+    Z100.Catalog.ProfileThemeMap["infinity_god_emperor"] = INFINITY_GOD_EMPEROR_THEME
+end
+
+-- Safe Wrapper for Z100.Catalog.ResolveProfileTheme (Preserves all existing themes)
+local _origResolveTheme = Z100.Catalog.ResolveProfileTheme
+Z100.Catalog.ResolveProfileTheme = function(themeId)
+    if themeId == "infinity_god_emperor" then
+        return Z100.Catalog.ProfileThemeMap["infinity_god_emperor"]
+    end
+    if type(_origResolveTheme) == "function" then
+        return _origResolveTheme(themeId)
+    end
+    return Z100.Catalog.ProfileThemeMap[themeId]
+end
+
+-- ========================================================================= --
+-- [PART 1] : THEME ANIMATION ENGINE (infinity_cosmic_emperor)
+-- ========================================================================= --
+local ActiveProfileCleanups = setmetatable({}, { __mode = "k" })
+
+local function cleanupProfileHost(hostFrame)
+    local oldCleanup = ActiveProfileCleanups[hostFrame]
+    if type(oldCleanup) == "function" then
+        pcall(oldCleanup)
+    end
+    ActiveProfileCleanups[hostFrame] = nil
+end
+
+local function applyInfinityCosmicEmperorFX(hostFrame, themeData)
+    if not hostFrame or not hostFrame:IsA("GuiObject") then return end
+    cleanupProfileHost(hostFrame)
+
+    local C = themeData.Colors
+    local conns = {}
+    local tweens = {}
+    local created = {}
+
+    -- Clean up any leftover FX folder
+    local oldFx = hostFrame:FindFirstChild("InfinityEmperorFXLayer")
+    if oldFx then oldFx:Destroy() end
+
+    -- 1. Deep Black Cosmic Background + Purple-Cyan Nebula Gradient
+    hostFrame.BackgroundColor3 = C.Bg1
+    local bgGrad = hostFrame:FindFirstChild("InfinityNebulaGrad") or Instance.new("UIGradient")
+    bgGrad.Name = "InfinityNebulaGrad"
+    bgGrad.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, C.Bg1),
+        ColorSequenceKeypoint.new(0.55, C.Bg2),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(6, 22, 48))
+    })
+    bgGrad.Rotation = 35
+    bgGrad.Parent = hostFrame
+    table.insert(created, bgGrad)
+
+    -- Dedicated Non-Blocking FX Layer
+    local fxLayer = Instance.new("Frame")
+    fxLayer.Name = "InfinityEmperorFXLayer"
+    fxLayer.Size = UDim2.new(1, 0, 1, 0)
+    fxLayer.BackgroundTransparency = 1
+    fxLayer.ClipsDescendants = true
+    fxLayer.ZIndex = math.max(1, hostFrame.ZIndex)
+    fxLayer.Parent = hostFrame
+    table.insert(created, fxLayer)
+
+    -- 2. Triple-Layer Animated Profile Border (Outer Gold, Mid Cyan Pulse, Inner Purple)
+    local border1 = Instance.new("UIStroke")
+    border1.Name = "InfinityBorderGold"
+    border1.Color = C.Border1
+    border1.Thickness = 2.2
+    border1.Parent = hostFrame
+    table.insert(created, border1)
+
+    local border2Frame = Instance.new("Frame", fxLayer)
+    border2Frame.Size = UDim2.new(1, -6, 1, -6)
+    border2Frame.Position = UDim2.new(0, 3, 0, 3)
+    border2Frame.BackgroundTransparency = 1
+    Instance.new("UICorner", border2Frame).CornerRadius = UDim.new(0, 12)
+    local border2 = Instance.new("UIStroke", border2Frame)
+    border2.Color = C.Border2
+    border2.Thickness = 1.4
+    border2.Transparency = 0.25
+
+    local border3Frame = Instance.new("Frame", fxLayer)
+    border3Frame.Size = UDim2.new(1, -12, 1, -12)
+    border3Frame.Position = UDim2.new(0, 6, 0, 6)
+    border3Frame.BackgroundTransparency = 1
+    Instance.new("UICorner", border3Frame).CornerRadius = UDim.new(0, 10)
+    local border3 = Instance.new("UIStroke", border3Frame)
+    border3.Color = C.Accent
+    border3.Thickness = 1.0
+    border3.Transparency = 0.45
+
+    -- 3. Slow Rotating Cosmic Portal in Background
+    local portal = Instance.new("Frame", fxLayer)
+    portal.Name = "CosmicPortal"
+    portal.AnchorPoint = Vector2.new(0.5, 0.5)
+    portal.Position = UDim2.new(0.82, 0, 0.24, 0)
+    portal.Size = UDim2.new(0, 130, 0, 130)
+    portal.BackgroundColor3 = C.Accent
+    portal.BackgroundTransparency = 0.88
+    Instance.new("UICorner", portal).CornerRadius = UDim.new(1, 0)
+    local pStroke = Instance.new("UIStroke", portal)
+    pStroke.Color = C.Border2
+    pStroke.Thickness = 1.8
+    pStroke.Transparency = 0.35
+    local pGrad = Instance.new("UIGradient", pStroke)
+    pGrad.Color = ColorSequence.new(C.Border1, C.Accent, C.Border2)
+
+    -- 4. Pooled Floating Golden Star Particles & Random Glints (12 Pooled Dots)
+    local stars = {}
+    for i = 1, 12 do
+        local st = Instance.new("Frame", fxLayer)
+        st.Name = "GoldStar_" .. i
+        local sz = (i % 3 == 0) and 4 or 3
+        st.Size = UDim2.new(0, sz, 0, sz)
+        st.Position = UDim2.new((i * 0.083) % 0.94, 0, (i * 0.13) % 0.92, 0)
+        st.BackgroundColor3 = (i % 4 == 0) and C.Border2 or C.Sparkle
+        st.BackgroundTransparency = 0.25
+        Instance.new("UICorner", st).CornerRadius = UDim.new(1, 0)
+        table.insert(stars, {
+            Obj = st,
+            BaseX = (i * 0.083) % 0.94,
+            Y = (i * 0.13) % 0.92,
+            Speed = 0.03 + (i % 4) * 0.012,
+            Phase = i * 0.8
+        })
+    end
+
+    -- 5. Style Existing Profile Cards, Buttons, Name Underline & Online Indicator
+    for _, desc in ipairs(hostFrame:GetDescendants()) do
+        if desc ~= fxLayer and not desc:IsDescendantOf(fxLayer) then
+            local nm = string.lower(desc.Name)
+            if desc:IsA("Frame") and (nm:find("card") or nm:find("stat") or nm:find("box")) then
+                desc.BackgroundColor3 = C.CardBg
+                desc.BackgroundTransparency = 0.12
+            elseif desc:IsA("TextButton") and (nm:find("equip") or nm:find("try") or nm:find("theme") or nm:find("buy")) then
+                local btnGrad = desc:FindFirstChild("InfinityBtnGrad") or Instance.new("UIGradient", desc)
+                btnGrad.Name = "InfinityBtnGrad"
+                btnGrad.Color = ColorSequence.new(C.Accent, C.Accent2)
+                table.insert(created, btnGrad)
+            elseif desc:IsA("TextLabel") and (nm:find("displayname") or nm:find("username") or nm == "namelabel") then
+                if not desc:FindFirstChild("GoldUnderline") then
+                    local ul = Instance.new("Frame", desc)
+                    ul.Name = "GoldUnderline"
+                    ul.Size = UDim2.new(0.8, 0, 0, 2)
+                    ul.Position = UDim2.new(0.1, 0, 1, -2)
+                    ul.BackgroundColor3 = C.Border1
+                    ul.BorderSizePixel = 0
+                    table.insert(created, ul)
+                end
+            elseif (desc:IsA("Frame") or desc:IsA("TextLabel")) and nm:find("online") then
+                desc.BackgroundColor3 = C.Border2
+                local breath = TweenService:Create(desc, TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
+                    BackgroundTransparency = 0.45
+                })
+                breath:Play()
+                table.insert(tweens, breath)
+            end
+        end
+    end
+
+    -- 6. Cinematic Profile Entry Animation (TweenService)
+    local origPos = hostFrame.Position
+    hostFrame.Position = UDim2.new(origPos.X.Scale, origPos.X.Offset, origPos.Y.Scale, origPos.Y.Offset + 18)
+    local entryTw = TweenService:Create(hostFrame, TweenInfo.new(0.35, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+        Position = origPos
+    })
+    entryTw:Play()
+    table.insert(tweens, entryTw)
+
+    -- 7. Cyan Border Pulse & Purple Energy Wave (TweenService)
+    local pulseTw = TweenService:Create(border2, TweenInfo.new(1.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
+        Transparency = 0.72
+    })
+    pulseTw:Play()
+    table.insert(tweens, pulseTw)
+
+    -- 8. Throttled ~30 FPS Loop for Nebula, Portal Rotation & Star Drift
+    local accum = 0
+    local totalT = 0
+    local hbConn = RunService.Heartbeat:Connect(function(dt)
+        if not hostFrame or not hostFrame.Parent or not fxLayer.Parent then
+            cleanupProfileHost(hostFrame)
+            return
+        end
+        accum += dt
+        if accum < 0.033 then return end -- ~30 FPS cap for mobile/low-end efficiency
+        local step = accum
+        accum = 0
+        totalT += step
+
+        bgGrad.Rotation = (35 + math.sin(totalT * 0.4) * 25) % 360
+        pGrad.Rotation = (totalT * 42) % 360
+
+        for _, s in ipairs(stars) do
+            s.Y = s.Y - (s.Speed * step)
+            if s.Y < -0.04 then s.Y = 1.02 end
+            local driftX = s.BaseX + math.sin(totalT * 1.4 + s.Phase) * 0.015
+            s.Obj.Position = UDim2.new(driftX, 0, s.Y, 0)
+            s.Obj.BackgroundTransparency = 0.15 + (math.sin(totalT * 4.5 + s.Phase) * 0.5 + 0.5) * 0.75
+        end
+    end)
+    table.insert(conns, hbConn)
+
+    local ancConn = hostFrame.AncestryChanged:Connect(function(_, parent)
+        if not parent then cleanupProfileHost(hostFrame) end
+    end)
+    table.insert(conns, ancConn)
+
+    ActiveProfileCleanups[hostFrame] = function()
+        for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+        for _, tw in ipairs(tweens) do pcall(function() tw:Cancel() end) end
+        for _, obj in ipairs(created) do if obj and obj.Parent then obj:Destroy() end end
+    end
+end
+
+-- Safe Wrapper for Z100.Anim.ApplyFullProfileEffects
+local _origApplyProfileFX = Z100.Anim.ApplyFullProfileEffects
+Z100.Anim.ApplyFullProfileEffects = function(hostFrame, themeIdOrObj, ...)
+    local resolved = (type(themeIdOrObj) == "table") and themeIdOrObj or Z100.Catalog.ResolveProfileTheme(themeIdOrObj)
+    if resolved and (resolved.Id == "infinity_god_emperor" or resolved.AnimStyle == "infinity_cosmic_emperor") then
+        applyInfinityCosmicEmperorFX(hostFrame, resolved)
+        return
+    else
+        cleanupProfileHost(hostFrame)
+    end
+    if type(_origApplyProfileFX) == "function" then
+        return _origApplyProfileFX(hostFrame, themeIdOrObj, ...)
+    end
+end
+
+-- ========================================================================= --
+-- [PART 2 & 3] : REGISTER NEW VIP AVATAR DECORATION (infinity_celestial_god_aura)
+-- ========================================================================= --
+local INFINITY_CELESTIAL_GOD_DECO = {
+    Id          = "infinity_celestial_god_aura",
+    Name        = "INFINITY CELESTIAL GOD",
+    DisplayName = "INFINITY CELESTIAL GOD",
+    Category    = "ULTRA MYTHIC",
+    Tag         = "GOD TIER",
+    Price       = 300,
+    PriceText   = "Rs.300",
+    FxType      = "vip_infinity_god",
+    Description = "Imperial Crown, Triple Infinity Rings, Crystal Core, Celestial Wings, 10 Shards & Shockwave.",
+    Colors = {
+        Gold   = Color3.fromRGB(255, 205, 65),
+        Purple = Color3.fromRGB(190, 45, 255),
+        Cyan   = Color3.fromRGB(0, 225, 255),
+        White  = Color3.fromRGB(255, 255, 255)
+    }
+}
+
+if not Z100.Catalog.DecorationMap["infinity_celestial_god_aura"] then
+    table.insert(Z100.Catalog.Decorations, INFINITY_CELESTIAL_GOD_DECO)
+    Z100.Catalog.DecorationMap["infinity_celestial_god_aura"] = INFINITY_CELESTIAL_GOD_DECO
+end
+
+-- ========================================================================= --
+-- [PART 2] : DEDICATED 3D RENDERER FOR vip_infinity_god (R6 & R15)
+-- ========================================================================= --
+local ActiveGodAuras = {} -- [character] = { Model, Conn, TriggerPower, Cleanup }
+
+local function make3DPart(parent, name, shape, size, color, mat, trans)
+    local p = Instance.new("Part")
+    p.Name = name
+    p.Shape = shape or Enum.PartType.Block
+    p.Size = size
+    p.Color = color
+    p.Material = mat or Enum.Material.Metal
+    p.Transparency = trans or 0
+    p.CanCollide = false
+    p.CanTouch = false
+    p.CanQuery = false
+    p.Massless = true
+    p.CastShadow = false
+    p.TopSurface = Enum.SurfaceType.Smooth
+    p.BottomSurface = Enum.SurfaceType.Smooth
+    p.Parent = parent
+    return p
+end
+
+local function make3DWedge(parent, name, size, color, mat, trans)
+    local w = Instance.new("WedgePart")
+    w.Name = name
+    w.Size = size
+    w.Color = color
+    w.Material = mat or Enum.Material.SmoothPlastic
+    w.Transparency = trans or 0
+    w.CanCollide = false
+    w.CanTouch = false
+    w.CanQuery = false
+    w.Massless = true
+    w.CastShadow = false
+    w.TopSurface = Enum.SurfaceType.Smooth
+    w.BottomSurface = Enum.SurfaceType.Smooth
+    w.Parent = parent
+    return w
+end
+
+local function weld3D(p0, p1, c0)
+    p1.CFrame = p0.CFrame * (c0 or CFrame.new())
+    local w = Instance.new("Weld")
+    w.Part0 = p0
+    w.Part1 = p1
+    w.C0 = c0 or CFrame.new()
+    w.Parent = p1
+    return w
+end
+
+local function motor3D(parent, name, p0, p1, c0)
+    p1.CFrame = p0.CFrame * (c0 or CFrame.new())
+    local m = Instance.new("Motor6D")
+    m.Name = name
+    m.Part0 = p0
+    m.Part1 = p1
+    m.C0 = c0 or CFrame.new()
+    m.Parent = parent
+    return m
+end
+
+local function buildRing3D(parent, axis, name, radius, thick, segs, col, mat)
+    local step = (2 * math.pi) / segs
+    local chord = 2 * radius * math.sin(step * 0.5) + 0.03
+    for i = 1, segs do
+        local ang = (i - 1) * step
+        local seg = make3DPart(parent, name .. "_" .. i, Enum.PartType.Block, Vector3.new(thick, chord, thick), col, mat, 0.08)
+        weld3D(axis, seg, CFrame.Angles(0, 0, ang) * CFrame.new(radius, 0, 0))
+    end
+end
+
+function Z100.FX.Renderers.vip_infinity_god(character, isPreview)
+    if not character then return nil end
+
+    -- Prevent duplicate effect instances
+    if ActiveGodAuras[character] then
+        ActiveGodAuras[character].Cleanup()
+    end
+
+    local backRef = character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso") or character:FindFirstChild("HumanoidRootPart")
+    if not backRef then return nil end
+
+    local C = INFINITY_CELESTIAL_GOD_DECO.Colors
+    local model = Instance.new("Model")
+    model.Name = isPreview and "Z100_Preview_VipInfinityGod" or "Z100_VipInfinityGod"
+    model.Parent = character
+
+    local rigFolder = Instance.new("Folder", model); rigFolder.Name = "Motors"
+
+    -- Master Floating Anchor Behind Character (Never modifies player avatar)
+    local anchor = make3DPart(model, "AuraAnchor", Enum.PartType.Ball, Vector3.new(0.2, 0.2, 0.2), C.Gold, Enum.Material.Metal, 1)
+    local anchorOffset = character:FindFirstChild("UpperTorso") and CFrame.new(0, 0.85, 1.85) or CFrame.new(0, 1.0, 1.85)
+    local anchorMotor = motor3D(rigFolder, "AnchorMotor", backRef, anchor, anchorOffset)
+
+    -- 1. IMPERIAL CROWN (Floating Golden Crown + Central Purple Gem + Cyan Side Crystals)
+    local crownPivot = make3DPart(model, "ImperialCrownPivot", Enum.PartType.Ball, Vector3.new(0.15, 0.15, 0.15), C.Gold, Enum.Material.Metal, 1)
+    local crownBaseC0 = CFrame.new(0, 2.35, -1.65)
+    local crownMotor = motor3D(rigFolder, "CrownMotor", anchor, crownPivot, crownBaseC0)
+
+    local crownBase = make3DPart(model, "CrownRing", Enum.PartType.Cylinder, Vector3.new(0.20, 1.25, 1.25), C.Gold, Enum.Material.Metal, 0)
+    weld3D(crownPivot, crownBase, CFrame.Angles(0, 0, math.rad(90)))
+    for i = 1, 5 do
+        local ang = math.rad((i - 3) * 32)
+        local pk = make3DWedge(model, "CrownPeak_" .. i, Vector3.new(0.10, 0.48, 0.22), C.Gold, Enum.Material.Metal, 0)
+        weld3D(crownPivot, pk, CFrame.Angles(0, ang, 0) * CFrame.new(0, 0.30, -0.58) * CFrame.Angles(0, math.rad(90), 0))
+    end
+    local cPurpleGem = make3DPart(model, "CrownPurpleGem", Enum.PartType.Ball, Vector3.new(0.26, 0.32, 0.18), C.Purple, Enum.Material.Neon, 0)
+    weld3D(crownPivot, cPurpleGem, CFrame.new(0, 0.14, -0.64))
+    for _, s in ipairs({-1, 1}) do
+        local sideCrys = make3DWedge(model, "CrownSideCyan_" .. s, Vector3.new(0.12, 0.28, 0.12), C.Cyan, Enum.Material.Neon, 0)
+        weld3D(crownPivot, sideCrys, CFrame.new(s * 0.42, 0.16, -0.48))
+    end
+
+    -- 2. TRIPLE INFINITY RINGS (3 Independent Counter-Rotating Orbital Rings)
+    local r1Axis = make3DPart(model, "Ring1Axis", Enum.PartType.Ball, Vector3.new(0.1, 0.1, 0.1), C.Gold, Enum.Material.Metal, 1)
+    local r1Motor = motor3D(rigFolder, "Ring1Motor", anchor, r1Axis, CFrame.new())
+    buildRing3D(model, r1Axis, "OuterGoldRing", 3.15, 0.12, 24, C.Gold, Enum.Material.Neon)
+
+    local r2Axis = make3DPart(model, "Ring2Axis", Enum.PartType.Ball, Vector3.new(0.1, 0.1, 0.1), C.Purple, Enum.Material.Metal, 1)
+    local r2Motor = motor3D(rigFolder, "Ring2Motor", anchor, r2Axis, CFrame.new())
+    buildRing3D(model, r2Axis, "MidPurpleRing", 2.45, 0.10, 20, C.Purple, Enum.Material.Neon)
+
+    local r3Axis = make3DPart(model, "Ring3Axis", Enum.PartType.Ball, Vector3.new(0.1, 0.1, 0.1), C.Cyan, Enum.Material.Metal, 1)
+    local r3Motor = motor3D(rigFolder, "Ring3Motor", anchor, r3Axis, CFrame.new())
+    buildRing3D(model, r3Axis, "InnerCyanRing", 1.75, 0.08, 18, C.Cyan, Enum.Material.Neon)
+
+    -- 3. INFINITY CORE (Central Crystal Orb with Purple-Cyan Energy)
+    local coreOrb = make3DPart(model, "InfinityCore", Enum.PartType.Ball, Vector3.new(0.85, 0.85, 0.85), C.Purple, Enum.Material.Neon, 0.1)
+    weld3D(anchor, coreOrb, CFrame.new())
+    local coreInner = make3DPart(model, "InfinityCoreWhite", Enum.PartType.Ball, Vector3.new(0.45, 0.45, 0.45), C.White, Enum.Material.Neon, 0)
+    weld3D(coreOrb, coreInner, CFrame.new())
+
+    local coreLight = Instance.new("PointLight", coreOrb)
+    coreLight.Color = C.Cyan
+    coreLight.Range = 14
+    coreLight.Brightness = 1.8
+
+    -- 4. CELESTIAL WINGS (Symmetrical Gold Outlines, Purple Inner, Cyan Tips)
+    local wingMotors = {}
+    for _, s in ipairs({-1, 1}) do
+        local wPivot = make3DPart(model, "WingPivot_" .. s, Enum.PartType.Ball, Vector3.new(0.15, 0.15, 0.15), C.Gold, Enum.Material.Metal, 1)
+        local wBaseC0 = CFrame.new(s * 0.65, 0.25, 0.15)
+        local wm = motor3D(rigFolder, "WingMotor_" .. s, anchor, wPivot, wBaseC0)
+        table.insert(wingMotors, { Motor = wm, BaseC0 = wBaseC0, Sign = s })
+
+        for i = 1, 5 do
+            local frac = (i - 1) / 4
+            local fLen = 3.2 - frac * 1.1
+            local fW = 0.46 - frac * 0.08
+            local baseCF = CFrame.new(s * (0.6 + frac * 0.5), 0.7 - frac * 1.1, 0.15)
+                * CFrame.Angles(0, math.rad(s * -16), math.rad(s * (-42 - frac * 55)))
+                * CFrame.new(0, fLen * 0.42, 0)
+
+            -- Purple Inner Wing Feather
+            local fInner = make3DWedge(model, "WingPurple_" .. s .. "_" .. i, Vector3.new(0.08, fLen, fW), C.Purple, Enum.Material.SmoothPlastic, 0.12)
+            weld3D(wPivot, fInner, baseCF)
+            -- Gold Outline Trim
+            local fGold = make3DPart(model, "WingGoldEdge_" .. s .. "_" .. i, Enum.PartType.Block, Vector3.new(0.10, fLen * 0.9, 0.06), C.Gold, Enum.Material.Neon, 0.1)
+            weld3D(fInner, fGold, CFrame.new(0, 0, -fW * 0.48))
+            -- Cyan Tip
+            local fTip = make3DPart(model, "WingCyanTip_" .. s .. "_" .. i, Enum.PartType.Ball, Vector3.new(0.14, 0.34, 0.16), C.Cyan, Enum.Material.Neon, 0.05)
+            weld3D(fInner, fTip, CFrame.new(0, fLen * 0.45, 0))
+        end
+    end
+
+    -- 5. 10 FLOATING CRYSTAL SHARDS (Orbital Movement)
+    local shards = {}
+    for i = 1, 10 do
+        local col = (i % 3 == 0) and C.Gold or ((i % 2 == 0) and C.Cyan or C.Purple)
+        local sh = make3DWedge(model, "CrystalShard_" .. i, Vector3.new(0.22, 0.56, 0.22), col, Enum.Material.Glass, 0.1)
+        local sm = motor3D(rigFolder, "ShardMotor_" .. i, anchor, sh, CFrame.new())
+        table.insert(shards, { Motor = sm, Phase = (i / 10) * math.pi * 2, Radius = 3.6 + (i % 2) * 0.45 })
+    end
+
+    -- 6. COSMIC STARDUST (Optimized Gold, Purple & Cyan ParticleEmitter)
+    local stardust = Instance.new("ParticleEmitter", coreOrb)
+    stardust.Name = "CosmicStardust"
+    stardust.Texture = "rbxassetid://243660364"
+    stardust.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, C.Gold),
+        ColorSequenceKeypoint.new(0.5, C.Purple),
+        ColorSequenceKeypoint.new(1, C.Cyan)
+    })
+    stardust.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.16), NumberSequenceKeypoint.new(1, 0) })
+    stardust.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(1, 1) })
+    stardust.Rate = 12
+    stardust.Speed = NumberRange.new(0.8, 2.2)
+    stardust.Lifetime = NumberRange.new(0.7, 1.3)
+    stardust.SpreadAngle = Vector2.new(180, 180)
+    stardust.LightEmission = 1
+
+    -- 7. INFINITY SHOCKWAVE HELPER (Power & Rare Cinematic)
+    local powerTimer = 0
+    local nextRareCinematic = math.random(30, 45)
+    local elapsed = 0
+
+    local function triggerPowerSequence()
+        powerTimer = 2.6
+        stardust:Emit(32)
+        local wave = make3DPart(model, "InfinityShockwave", Enum.PartType.Cylinder, Vector3.new(0.14, 1.8, 1.8), C.Gold, Enum.Material.Neon, 0.15)
+        weld3D(anchor, wave, CFrame.Angles(0, math.rad(90), 0))
+        local tw = TweenService:Create(wave, TweenInfo.new(0.95, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+            Size = Vector3.new(0.06, 16, 16),
+            Transparency = 1
+        })
+        tw:Play()
+        tw.Completed:Connect(function() if wave and wave.Parent then wave:Destroy() end end)
+    end
+
+    -- 8. ANIMATION LOOP (Idle + Power + Rare Cinematic every 30-45s)
+    local r1Ang, r2Ang, r3Ang = 0, 0, 0
+    local conn
+    local function cleanup()
+        if conn then conn:Disconnect(); conn = nil end
+        if model and model.Parent then model:Destroy() end
+        ActiveGodAuras[character] = nil
+    end
+
+    conn = RunService.RenderStepped:Connect(function(dt)
+        if not model or not model.Parent or not backRef or not backRef.Parent then
+            cleanup()
+            return
+        end
+
+        elapsed += dt
+        -- Rare Cinematic Auto-Trigger (Every 30-45 seconds)
+        if elapsed >= nextRareCinematic and powerTimer <= 0 then
+            nextRareCinematic = elapsed + math.random(30, 45)
+            triggerPowerSequence()
+        end
+
+        local isPower = powerTimer > 0
+        if isPower then powerTimer = math.max(0, powerTimer - dt) end
+        local pCurve = isPower and math.sin((powerTimer / 2.6) * math.pi) or 0
+        local spdMult = 1 + pCurve * 3.8
+
+        -- Hover & Crown Float
+        anchorMotor.C0 = anchorOffset * CFrame.new(0, math.sin(elapsed * 2.0) * 0.12, 0)
+        crownMotor.C0  = crownBaseC0 * CFrame.new(0, math.sin(elapsed * 2.5) * 0.14, 0) * CFrame.Angles(0, math.rad(math.sin(elapsed * 1.2) * 14), 0)
+
+        -- Triple Infinity Rings Counter-Rotation
+        r1Ang = (r1Ang + dt * 36 * spdMult) % 360
+        r2Ang = (r2Ang - dt * 54 * spdMult) % 360
+        r3Ang = (r3Ang + dt * 78 * spdMult) % 360
+        r1Motor.C0 = CFrame.Angles(0, 0, math.rad(r1Ang))
+        r2Motor.C0 = CFrame.Angles(math.rad(14), 0, math.rad(r2Ang))
+        r3Motor.C0 = CFrame.Angles(math.rad(-14), 0, math.rad(r3Ang))
+
+        -- Core Pulse & Light Brightness
+        local cScale = 0.85 + math.sin(elapsed * 3.2) * 0.08 + pCurve * 0.25
+        coreOrb.Size = Vector3.new(cScale, cScale, cScale)
+        coreLight.Brightness = 1.8 + math.sin(elapsed * 3.2) * 0.35 + pCurve * 2.2
+
+        -- Celestial Wings Idle Breathe / Power Spread
+        local wingYaw = 14 + math.sin(elapsed * 2.0) * 8 - pCurve * 26
+        for _, wm in ipairs(wingMotors) do
+            wm.Motor.C0 = wm.BaseC0 * CFrame.Angles(0, math.rad(wm.Sign * wingYaw), 0)
+        end
+
+        -- 10 Orbiting Crystal Shards
+        for _, sh in ipairs(shards) do
+            local ang = sh.Phase + elapsed * 0.85 * spdMult
+            local r = sh.Radius + pCurve * 0.85
+            sh.Motor.C0 = CFrame.new(math.cos(ang) * r, math.sin(ang) * r, 0) * CFrame.Angles(elapsed * 1.8, elapsed * 1.2, 0)
+        end
+    end)
+
+    ActiveGodAuras[character] = {
+        Model = model,
+        Conn = conn,
+        TriggerPower = triggerPowerSequence,
+        Cleanup = cleanup
+    }
+    return ActiveGodAuras[character]
+end
+
+-- Expose Cleanup Helper for Unequip / Preview Reset
+function Z100.FX.CleanupVipInfinityGod(character)
+    if ActiveGodAuras[character] then
+        ActiveGodAuras[character].Cleanup()
+    end
+end
