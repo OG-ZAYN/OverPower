@@ -1,0 +1,320 @@
+local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
+
+local LocalPlayer = Players.LocalPlayer
+local DB_BASE = "https://maybe-c8f31-ugswub-swnnkwn-wj-default-rtdb.asia-southeast1.firebasedatabase.app"
+
+local function copyToClipboard(str)
+	local fns = {
+		setclipboard,
+		toclipboard,
+		set_clipboard,
+		(type(Clipboard) == "table" and Clipboard.set),
+	}
+	for _, fn in ipairs(fns) do
+		if type(fn) == "function" then
+			local ok = pcall(fn, str)
+			if ok then return true end
+		end
+	end
+	return false
+end
+
+local function makeSign16(seedStr)
+	local h1 = 2166136261
+	local h2 = 16777619
+	for i = 1, #seedStr do
+		local b = string.byte(seedStr, i)
+		h1 = bit32.bxor(h1, b)
+		h1 = (h1 * 16777619) % 4294967296
+		h2 = bit32.bxor(h2, b + i)
+		h2 = ((h2 * 2654435761) + 1337) % 4294967296
+	end
+	return string.sub(string.format("%08x%08x", h1, h2), 1, 16)
+end
+
+local function getSafeTs()
+	local raw = os.time()
+	if type(raw) == "number" and raw > 1700000000 then
+		return raw, raw, false
+	end
+	return 1735000000 + math.floor(os.clock()), raw, true
+end
+
+local function rawRequest(fn, method, url, bodyStr, extraHeaders)
+	method = tostring(method or "GET"):upper()
+	local headers = {
+		["Content-Type"] = "application/json",
+		["Accept"] = "application/json",
+	}
+	if type(extraHeaders) == "table" then
+		for k, v in pairs(extraHeaders) do
+			headers[k] = v
+		end
+	end
+
+	local t0 = os.clock()
+	local reqObj = {
+		Url = url,
+		Method = method,
+		Headers = headers,
+	}
+	if bodyStr ~= nil and method ~= "GET" and method ~= "HEAD" then
+		reqObj.Body = tostring(bodyStr)
+	end
+
+	local ok, res = pcall(fn, reqObj)
+	local ms = math.floor((os.clock() - t0) * 1000)
+
+	if not ok then
+		return false, 0, ms, "pcall_err: " .. tostring(res), "none"
+	end
+	if type(res) ~= "table" then
+		return false, 0, ms, "non_table: " .. tostring(res), type(res)
+	end
+
+	local statusKey = "none"
+	local code = 0
+	for _, k in ipairs({ "StatusCode", "Status", "status_code", "code" }) do
+		if res[k] ~= nil then
+			statusKey = k
+			code = tonumber(res[k]) or 0
+			break
+		end
+	end
+
+	local body = tostring(res.Body or res.body or "")
+	if code == 0 and body ~= "" and body ~= "null" then
+		code = 200
+	end
+
+	return (code >= 200 and code < 300), code, ms, body, statusKey
+end
+
+local function buildUi()
+	local playerGui = LocalPlayer:WaitForChild("PlayerGui")
+	local old = playerGui:FindFirstChild("ZaynDetailedDiagGui")
+	if old then old:Destroy() end
+
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "ZaynDetailedDiagGui"
+	gui.ResetOnSpawn = false
+	gui.Parent = playerGui
+
+	local main = Instance.new("Frame")
+	main.Size = UDim2.new(0, 460, 0, 360)
+	main.Position = UDim2.new(0.5, -230, 0.5, -180)
+	main.BackgroundColor3 = Color3.fromRGB(14, 16, 24)
+	main.BorderSizePixel = 0
+	main.Active = true
+	main.Draggable = true
+	main.Parent = gui
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 10)
+	corner.Parent = main
+
+	local title = Instance.new("TextLabel")
+	title.Size = UDim2.new(1, -180, 0, 34)
+	title.Position = UDim2.new(0, 12, 0, 6)
+	title.BackgroundTransparency = 1
+	title.Text = "ZAYN DETAILED ROOT-CAUSE DIAG"
+	title.TextColor3 = Color3.fromRGB(240, 245, 255)
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.Font = Enum.Font.GothamBold
+	title.TextSize = 13
+	title.Parent = main
+
+	local copyBtn = Instance.new("TextButton")
+	copyBtn.Size = UDim2.new(0, 96, 0, 28)
+	copyBtn.Position = UDim2.new(1, -162, 0, 9)
+	copyBtn.BackgroundColor3 = Color3.fromRGB(0, 132, 255)
+	copyBtn.Text = "COPY ALL"
+	copyBtn.TextColor3 = Color3.new(1, 1, 1)
+	copyBtn.Font = Enum.Font.GothamBold
+	copyBtn.TextSize = 11
+	copyBtn.BorderSizePixel = 0
+	copyBtn.Parent = main
+
+	local copyCorner = Instance.new("UICorner")
+	copyCorner.CornerRadius = UDim.new(0, 6)
+	copyCorner.Parent = copyBtn
+
+	local closeBtn = Instance.new("TextButton")
+	closeBtn.Size = UDim2.new(0, 54, 0, 28)
+	closeBtn.Position = UDim2.new(1, -60, 0, 9)
+	closeBtn.BackgroundColor3 = Color3.fromRGB(190, 45, 65)
+	closeBtn.Text = "CLOSE"
+	closeBtn.TextColor3 = Color3.new(1, 1, 1)
+	closeBtn.Font = Enum.Font.GothamBold
+	closeBtn.TextSize = 11
+	closeBtn.BorderSizePixel = 0
+	closeBtn.Parent = main
+
+	local closeCorner = Instance.new("UICorner")
+	closeCorner.CornerRadius = UDim.new(0, 6)
+	closeCorner.Parent = closeBtn
+
+	local reportBox = Instance.new("TextBox")
+	reportBox.Size = UDim2.new(1, -24, 1, -54)
+	reportBox.Position = UDim2.new(0, 12, 0, 44)
+	reportBox.BackgroundColor3 = Color3.fromRGB(22, 25, 36)
+	reportBox.TextColor3 = Color3.fromRGB(225, 235, 250)
+	reportBox.ClearTextOnFocus = false
+	reportBox.MultiLine = true
+	reportBox.TextEditable = false
+	reportBox.TextXAlignment = Enum.TextXAlignment.Left
+	reportBox.TextYAlignment = Enum.TextYAlignment.Top
+	reportBox.TextWrapped = true
+	reportBox.Font = Enum.Font.Code
+	reportBox.TextSize = 10
+	reportBox.Text = "Running detailed root-cause diagnostics..."
+	reportBox.BorderSizePixel = 0
+	reportBox.Parent = main
+
+	local boxCorner = Instance.new("UICorner")
+	boxCorner.CornerRadius = UDim.new(0, 8)
+	boxCorner.Parent = reportBox
+
+	copyBtn.MouseButton1Click:Connect(function()
+		local okClip = copyToClipboard(reportBox.Text)
+		if okClip then
+			copyBtn.Text = "COPIED!"
+		else
+			reportBox:CaptureFocus()
+			copyBtn.Text = "SELECT BOX"
+		end
+		task.delay(1.5, function()
+			if copyBtn and copyBtn.Parent then
+				copyBtn.Text = "COPY ALL"
+			end
+		end)
+	end)
+
+	closeBtn.MouseButton1Click:Connect(function()
+		gui:Destroy()
+	end)
+
+	return reportBox
+end
+
+local function runDetailedDiag(reportBox)
+	local lines = {}
+	local function add(s)
+		table.insert(lines, tostring(s))
+		reportBox.Text = table.concat(lines, "\n")
+	end
+
+	local avail = {}
+	local activeName, activeFn = "NONE", nil
+	for _, item in ipairs({
+		{ "request", type(request) == "function" and request },
+		{ "http_request", type(http_request) == "function" and http_request },
+		{ "syn.request", type(syn) == "table" and type(syn.request) == "function" and syn.request },
+		{ "http.request", type(http) == "table" and type(http.request) == "function" and http.request },
+	}) do
+		if item[2] then
+			table.insert(avail, item[1])
+			if not activeFn then
+				activeName, activeFn = item[1], item[2]
+			end
+		end
+	end
+
+	local ts, rawTs, tsAdjusted = getSafeTs()
+	local uidNum = (LocalPlayer and LocalPlayer.UserId and LocalPlayer.UserId > 0) and LocalPlayer.UserId or 10536353267
+	local uidStr = tostring(uidNum)
+	local uname = string.sub(tostring(LocalPlayer and LocalPlayer.Name or "tester"), 1, 32)
+	local userLow = string.lower(uname)
+	local rawJob = tostring(game.JobId or "")
+	local safeJob = string.sub(rawJob ~= "" and rawJob or "studio_job", 1, 80)
+
+	add("=== ZAYN DETAILED ROOT-CAUSE DIAG ===")
+	add("User: " .. uname .. " (" .. uidStr .. ") | JobLen: " .. tostring(#rawJob))
+	add("HTTP FNs: " .. (#avail > 0 and table.concat(avail, ",") or "NONE") .. " | Active: " .. activeName)
+	add(string.format("Clock: raw=%s -> safe=%d (adjusted=%s)", tostring(rawTs), ts, tostring(tsAdjusted)))
+	add("---------------------------------------------")
+
+	if not activeFn then
+		add("FAIL: No executor request() function found.")
+		return
+	end
+
+	-- A) Check GET on GLOBAL_CHAT_ROOM
+	local chatListUrl = DB_BASE .. "/ZAYN_V100_GLOBAL_CHAT_ROOM.json"
+	local gOk, gCode, gMs, gBody, sKey = rawRequest(activeFn, "GET", chatListUrl)
+	add(string.format("[A] GET CHAT_ROOM -> ok=%s code=%d key=%s %dms len=%d", tostring(gOk), gCode, sKey, gMs, #gBody))
+	if not gOk then
+		add("    body: " .. string.sub(gBody, 1, 110))
+	end
+
+	-- B) Valid GLOBAL_CHAT_ROOM write (PUT + POST+Override)
+	local msgId = "diag_" .. tostring(ts) .. "_" .. tostring(math.random(100, 999))
+	local msgText = "diag_check_" .. uname
+	local sign16 = makeSign16(uidStr .. ":" .. uname .. ":" .. msgText .. ":" .. tostring(ts))
+	local chatUrl = DB_BASE .. "/ZAYN_V100_GLOBAL_CHAT_ROOM/" .. msgId .. ".json"
+	local validChatJson = HttpService:JSONEncode({
+		u = uidNum,
+		s = uname,
+		m = msgText,
+		sign = sign16,
+		t = ts,
+	})
+
+	local pOk, pCode, pMs, pBody = rawRequest(activeFn, "PUT", chatUrl, validChatJson)
+	add(string.format("[B1] PUT CHAT_VALID -> ok=%s code=%d %dms body=%s", tostring(pOk), pCode, pMs, string.sub(pBody, 1, 75)))
+
+	local ovOk, ovCode, ovMs, ovBody = rawRequest(activeFn, "POST", chatUrl, validChatJson, {
+		["X-HTTP-Method-Override"] = "PUT",
+	})
+	add(string.format("[B2] POST+OVR(PUT) CHAT -> ok=%s code=%d %dms body=%s", tostring(ovOk), ovCode, ovMs, string.sub(ovBody, 1, 75)))
+
+	-- C) Deliberately invalid schema test (raw os.time + bad sign) to verify rules rejection behavior
+	local badUrl = DB_BASE .. "/ZAYN_V100_GLOBAL_CHAT_ROOM/" .. msgId .. "_bad.json"
+	local badJson = HttpService:JSONEncode({
+		u = uidNum,
+		s = uname,
+		m = "bad_schema_probe",
+		sign = "short",
+		t = (type(rawTs) == "number" and rawTs or 0),
+	})
+	local bOk, bCode, bMs, bBody = rawRequest(activeFn, "PUT", badUrl, badJson)
+	add(string.format("[C] PUT CHAT_BAD_SCHEMA -> ok=%s code=%d %dms body=%s", tostring(bOk), bCode, bMs, string.sub(bBody, 1, 75)))
+
+	-- D) TYPING_LIVE + PRESENCE + CHAR_FX
+	local tyUrl = DB_BASE .. "/ZAYN_V100_TYPING_LIVE/glb/" .. userLow .. ".json"
+	local tyOk, tyCode, tyMs, tyBody = rawRequest(activeFn, "PUT", tyUrl, HttpService:JSONEncode({ s = uname, t = ts }))
+	add(string.format("[D1] PUT TYPING_LIVE -> ok=%s code=%d %dms body=%s", tostring(tyOk), tyCode, tyMs, string.sub(tyBody, 1, 65)))
+
+	local prUrl = DB_BASE .. "/ZAYN_V100_PRESENCE/" .. uidStr .. ".json"
+	local prOk, prCode, prMs, prBody = rawRequest(activeFn, "PUT", prUrl, HttpService:JSONEncode({
+		uid = uidStr,
+		online = true,
+		lastSeen = ts,
+		jobId = safeJob,
+	}))
+	add(string.format("[D2] PUT PRESENCE -> ok=%s code=%d %dms body=%s", tostring(prOk), prCode, prMs, string.sub(prBody, 1, 65)))
+
+	local fxJob = string.sub(rawJob ~= "" and rawJob or "global_fx", 1, 64)
+	local fxUrl = DB_BASE .. "/ZAYN_V100_CHAR_FX/" .. fxJob .. "/" .. uidStr .. ".json"
+	local fxOk, fxCode, fxMs, fxBody = rawRequest(activeFn, "PUT", fxUrl, HttpService:JSONEncode({
+		uid = uidStr,
+		fxId = "diag_none",
+		updatedAt = ts,
+	}))
+	add(string.format("[D3] PUT CHAR_FX -> ok=%s code=%d %dms body=%s", tostring(fxOk), fxCode, fxMs, string.sub(fxBody, 1, 65)))
+
+	-- Cleanup test nodes
+	rawRequest(activeFn, "DELETE", chatUrl)
+	rawRequest(activeFn, "DELETE", badUrl)
+	rawRequest(activeFn, "DELETE", tyUrl)
+	rawRequest(activeFn, "DELETE", fxUrl)
+
+	add("---------------------------------------------")
+	add("Click COPY ALL and paste report here for exact diagnosis.")
+end
+
+local box = buildUi()
+task.spawn(function()
+	runDetailedDiag(box)
+end)
