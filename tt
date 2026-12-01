@@ -1,0 +1,310 @@
+local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
+
+local LocalPlayer = Players.LocalPlayer
+local DB_BASE = "https://maybe-c8f31-ugswub-swnnkwn-wj-default-rtdb.asia-southeast1.firebasedatabase.app"
+
+local function detectHttpFn()
+	if type(request) == "function" then return "request", request end
+	if type(http_request) == "function" then return "http_request", http_request end
+	if type(syn) == "table" and type(syn.request) == "function" then return "syn.request", syn.request end
+	if type(http) == "table" and type(http.request) == "function" then return "http.request", http.request end
+	return "NONE", nil
+end
+
+local function copyToClipboard(str)
+	local fns = {
+		setclipboard,
+		toclipboard,
+		set_clipboard,
+		(type(Clipboard) == "table" and Clipboard.set),
+	}
+	for _, fn in ipairs(fns) do
+		if type(fn) == "function" then
+			local ok = pcall(fn, str)
+			if ok then return true end
+		end
+	end
+	return false
+end
+
+-- Exact 16-char deterministic sign matching rules (.length === 16)
+local function makeSign16(seedStr)
+	local h1 = 2166136261
+	local h2 = 16777619
+	for i = 1, #seedStr do
+		local b = string.byte(seedStr, i)
+		h1 = bit32.bxor(h1, b)
+		h1 = (h1 * 16777619) % 4294967296
+		h2 = bit32.bxor(h2, b + i)
+		h2 = ((h2 * 2654435761) + 1337) % 4294967296
+	end
+	local s = string.format("%08x%08x", h1, h2)
+	return string.sub(s, 1, 16)
+end
+
+-- Ensure timestamp > 1700000000 even if client clock is behind
+local function validTs()
+	local t = os.time()
+	if type(t) ~= "number" or t <= 1700000000 then
+		return 1735000000 + math.floor(os.clock())
+	end
+	return t
+end
+
+local function callHttp(fnName, fn, method, url, bodyStr, extraHeaders)
+	method = tostring(method or "GET"):upper()
+	local headers = {
+		["Content-Type"] = "application/json",
+		["Accept"] = "application/json",
+	}
+	if type(extraHeaders) == "table" then
+		for k, v in pairs(extraHeaders) do
+			headers[k] = v
+		end
+	end
+
+	local t0 = os.clock()
+	if type(fn) == "function" then
+		local reqObj = {
+			Url = url,
+			Method = method,
+			Headers = headers,
+		}
+		if bodyStr ~= nil and method ~= "GET" and method ~= "HEAD" then
+			reqObj.Body = tostring(bodyStr)
+		end
+
+		local ok, res = pcall(fn, reqObj)
+		local ms = math.floor((os.clock() - t0) * 1000)
+
+		if not ok then
+			return false, 0, ms, "pcall_err: " .. tostring(res)
+		end
+		if type(res) ~= "table" then
+			return false, 0, ms, "non_table_res: " .. tostring(res)
+		end
+
+		local code = tonumber(res.StatusCode or res.Status or res.status_code or res.code or 0) or 0
+		local body = tostring(res.Body or res.body or "")
+		if code == 0 and body ~= "" and body ~= "null" then
+			code = 200
+		end
+		return (code >= 200 and code < 300), code, ms, body
+	end
+
+	if method == "GET" then
+		local okGet, out = pcall(function()
+			return game:HttpGet(url)
+		end)
+		local ms = math.floor((os.clock() - t0) * 1000)
+		if okGet and type(out) == "string" then
+			return true, 200, ms, out
+		end
+		return false, 0, ms, "HttpGet_err: " .. tostring(out)
+	end
+
+	return false, 0, 0, "no_http_fn"
+end
+
+local function buildUi()
+	local playerGui = LocalPlayer:WaitForChild("PlayerGui")
+	local old = playerGui:FindFirstChild("ZaynRulesTestGui")
+	if old then old:Destroy() end
+
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "ZaynRulesTestGui"
+	gui.ResetOnSpawn = false
+	gui.Parent = playerGui
+
+	local main = Instance.new("Frame")
+	main.Size = UDim2.new(0, 440, 0, 330)
+	main.Position = UDim2.new(0.5, -220, 0.5, -165)
+	main.BackgroundColor3 = Color3.fromRGB(14, 16, 24)
+	main.BorderSizePixel = 0
+	main.Active = true
+	main.Draggable = true
+	main.Parent = gui
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 10)
+	corner.Parent = main
+
+	local title = Instance.new("TextLabel")
+	title.Size = UDim2.new(1, -180, 0, 34)
+	title.Position = UDim2.new(0, 12, 0, 6)
+	title.BackgroundTransparency = 1
+	title.Text = "ZAYN RULES AUTO TEST REPORT"
+	title.TextColor3 = Color3.fromRGB(240, 245, 255)
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.Font = Enum.Font.GothamBold
+	title.TextSize = 13
+	title.Parent = main
+
+	local copyBtn = Instance.new("TextButton")
+	copyBtn.Size = UDim2.new(0, 96, 0, 28)
+	copyBtn.Position = UDim2.new(1, -162, 0, 9)
+	copyBtn.BackgroundColor3 = Color3.fromRGB(0, 132, 255)
+	copyBtn.Text = "COPY ALL"
+	copyBtn.TextColor3 = Color3.new(1, 1, 1)
+	copyBtn.Font = Enum.Font.GothamBold
+	copyBtn.TextSize = 11
+	copyBtn.BorderSizePixel = 0
+	copyBtn.Parent = main
+
+	local copyCorner = Instance.new("UICorner")
+	copyCorner.CornerRadius = UDim.new(0, 6)
+	copyCorner.Parent = copyBtn
+
+	local closeBtn = Instance.new("TextButton")
+	closeBtn.Size = UDim2.new(0, 54, 0, 28)
+	closeBtn.Position = UDim2.new(1, -60, 0, 9)
+	closeBtn.BackgroundColor3 = Color3.fromRGB(190, 45, 65)
+	closeBtn.Text = "CLOSE"
+	closeBtn.TextColor3 = Color3.new(1, 1, 1)
+	closeBtn.Font = Enum.Font.GothamBold
+	closeBtn.TextSize = 11
+	closeBtn.BorderSizePixel = 0
+	closeBtn.Parent = main
+
+	local closeCorner = Instance.new("UICorner")
+	closeCorner.CornerRadius = UDim.new(0, 6)
+	closeCorner.Parent = closeBtn
+
+	local reportBox = Instance.new("TextBox")
+	reportBox.Size = UDim2.new(1, -24, 1, -54)
+	reportBox.Position = UDim2.new(0, 12, 0, 44)
+	reportBox.BackgroundColor3 = Color3.fromRGB(22, 25, 36)
+	reportBox.TextColor3 = Color3.fromRGB(225, 235, 250)
+	reportBox.ClearTextOnFocus = false
+	reportBox.MultiLine = true
+	reportBox.TextEditable = false
+	reportBox.TextXAlignment = Enum.TextXAlignment.Left
+	reportBox.TextYAlignment = Enum.TextYAlignment.Top
+	reportBox.TextWrapped = true
+	reportBox.Font = Enum.Font.Code
+	reportBox.TextSize = 11
+	reportBox.Text = "Running rules-compliant tests..."
+	reportBox.BorderSizePixel = 0
+	reportBox.Parent = main
+
+	local boxCorner = Instance.new("UICorner")
+	boxCorner.CornerRadius = UDim.new(0, 8)
+	boxCorner.Parent = reportBox
+
+	copyBtn.MouseButton1Click:Connect(function()
+		local okClip = copyToClipboard(reportBox.Text)
+		if okClip then
+			copyBtn.Text = "COPIED!"
+		else
+			reportBox:CaptureFocus()
+			copyBtn.Text = "SELECT BOX"
+		end
+		task.delay(1.5, function()
+			if copyBtn and copyBtn.Parent then
+				copyBtn.Text = "COPY ALL"
+			end
+		end)
+	end)
+
+	closeBtn.MouseButton1Click:Connect(function()
+		gui:Destroy()
+	end)
+
+	return reportBox
+end
+
+local function runRulesTest(reportBox)
+	local lines = {}
+	local function add(s)
+		table.insert(lines, tostring(s))
+		reportBox.Text = table.concat(lines, "\n")
+	end
+
+	local fnName, fn = detectHttpFn()
+	local uidNum = (LocalPlayer and LocalPlayer.UserId and LocalPlayer.UserId > 0) and LocalPlayer.UserId or 10536353267
+	local uidStr = tostring(uidNum)
+	local uname = string.sub(tostring(LocalPlayer and LocalPlayer.Name or "tester"), 1, 32)
+	local userLow = string.lower(uname)
+	local ts = validTs()
+	local msgId = "test_" .. tostring(ts) .. "_" .. tostring(math.random(100, 999))
+	local msgText = "Rules chat check from " .. uname
+	local sign16 = makeSign16(uidStr .. ":" .. uname .. ":" .. msgText .. ":" .. tostring(ts))
+
+	-- Exact schema for ZAYN_V100_GLOBAL_CHAT_ROOM/$msg_id
+	local chatPayload = {
+		u = uidNum,
+		s = uname,
+		m = msgText,
+		sign = sign16,
+		t = ts,
+	}
+	local chatJson = HttpService:JSONEncode(chatPayload)
+	local chatUrl = DB_BASE .. "/ZAYN_V100_GLOBAL_CHAT_ROOM/" .. msgId .. ".json"
+	local chatListUrl = DB_BASE .. "/ZAYN_V100_GLOBAL_CHAT_ROOM.json"
+
+	-- Exact schema for ZAYN_V100_TYPING_LIVE/glb/$user_low
+	local typingUrl = DB_BASE .. "/ZAYN_V100_TYPING_LIVE/glb/" .. userLow .. ".json"
+	local typingJson = HttpService:JSONEncode({ s = uname, t = ts })
+
+	-- Exact schema for ZAYN_V100_PRESENCE/$uid
+	local presenceUrl = DB_BASE .. "/ZAYN_V100_PRESENCE/" .. uidStr .. ".json"
+	local presenceJson = HttpService:JSONEncode({
+		uid = uidStr,
+		online = true,
+		lastSeen = ts,
+		jobId = string.sub(tostring(game.JobId ~= "" and game.JobId or "studio_test"), 1, 80),
+	})
+
+	add("=== ZAYN RULES-COMPLIANT CHAT TEST ===")
+	add("User: " .. uname .. " (" .. uidStr .. ") | FN: " .. fnName)
+	add("----------------------------------------")
+
+	-- 1. GET Global Chat
+	local gOk, gCode, gMs, gBody = callHttp(fnName, fn, "GET", chatListUrl)
+	add(string.format("[1] GET GLOBAL_CHAT -> ok=%s | code=%d | %dms | len=%d", tostring(gOk), gCode, gMs, #tostring(gBody)))
+
+	-- 2. PUT Global Chat message (valid schema)
+	local pOk, pCode, pMs, pBody = callHttp(fnName, fn, "PUT", chatUrl, chatJson)
+	add(string.format("[2] PUT GLOBAL_CHAT msg -> ok=%s | code=%d | %dms | body=%s", tostring(pOk), pCode, pMs, string.sub(pBody, 1, 80)))
+
+	-- 3. Fallback POST + X-HTTP-Method-Override: PUT if PUT failed
+	local ovOk, ovCode, ovMs, ovBody = false, 0, 0, "skipped"
+	if not pOk then
+		ovOk, ovCode, ovMs, ovBody = callHttp(fnName, fn, "POST", chatUrl, chatJson, {
+			["X-HTTP-Method-Override"] = "PUT",
+		})
+		add(string.format("[3] POST+Override(PUT) msg -> ok=%s | code=%d | %dms | body=%s", tostring(ovOk), ovCode, ovMs, string.sub(ovBody, 1, 80)))
+	else
+		add("[3] POST+Override(PUT) -> skipped (PUT already ok)")
+	end
+
+	-- 4. GET back written message
+	local rOk, rCode, rMs, rBody = callHttp(fnName, fn, "GET", chatUrl)
+	add(string.format("[4] GET written msg -> ok=%s | code=%d | %dms | body=%s", tostring(rOk), rCode, rMs, string.sub(rBody, 1, 80)))
+
+	-- 5. Test TYPING_LIVE + PRESENCE writes
+	local tyOk, tyCode, tyMs = callHttp(fnName, fn, "PUT", typingUrl, typingJson)
+	add(string.format("[5] PUT TYPING_LIVE -> ok=%s | code=%d | %dms", tostring(tyOk), tyCode, tyMs))
+
+	local prOk, prCode, prMs = callHttp(fnName, fn, "PUT", presenceUrl, presenceJson)
+	add(string.format("[6] PUT PRESENCE -> ok=%s | code=%d | %dms", tostring(prOk), prCode, prMs))
+
+	-- Cleanup test chat msg & test typing node so room stays clean
+	callHttp(fnName, fn, "DELETE", chatUrl)
+	callHttp(fnName, fn, "DELETE", typingUrl)
+
+	add("----------------------------------------")
+	if gOk and (pOk or ovOk) then
+		add("STATUS: Direct Firebase Chat READ + WRITE WORKS!")
+	elseif gOk and not (pOk or ovOk) then
+		add("STATUS: GET works, WRITE blocked (check 401/null above).")
+	else
+		add("STATUS: Check codes above (401 = rules/auth/executor).")
+	end
+end
+
+local box = buildUi()
+task.spawn(function()
+	runRulesTest(box)
+end)
