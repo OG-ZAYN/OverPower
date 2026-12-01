@@ -1,0 +1,188 @@
+-- ========================================================================= --
+--  ZAYN SOCIAL — STANDALONE RAPIDAPI TEST SCRIPT (JIKAN + TRUTH OR DARE)
+-- ========================================================================= --
+
+local HttpService = game:GetService("HttpService")
+
+local RAPID_KEY = "fa93ec4e71msh947ba16ba8432ffp1e591ejsn4cf16a0f0dca"
+
+-- RapidAPI Playground se exact Host aur Url paste karo:
+local CONFIG = {
+	Jikan = {
+		Name = "Jikan (Anime / Character)",
+		Host = "jikan1.p.rapidapi.com", -- Playground ke Headers/Code snippet se exact host verify karein
+		Url  = "https://jikan1.p.rapidapi.com/v1/characters", -- Playground ke exact endpoint URL se replace karein
+	},
+	TruthOrDare = {
+		Name = "Truth Or Dare API - APIVerve",
+		Host = "truth-or-dare-api-apiverve.p.rapidapi.com", -- Playground ke Headers/Code snippet se exact host verify karein
+		Url  = "https://truth-or-dare-api-apiverve.p.rapidapi.com/v1/generate?type=truth", -- Playground ke exact URL/query params se update karein
+	},
+}
+
+local function getHttpRequestFn()
+	local env = nil
+	if type(getgenv) == "function" then
+		local ok, g = pcall(getgenv)
+		if ok and type(g) == "table" then
+			env = g
+		end
+	end
+
+	local candidates = {
+		request,
+		http_request,
+		type(http) == "table" and http.request or nil,
+		type(syn) == "table" and syn.request or nil,
+		env and env.request or nil,
+		env and env.http_request or nil,
+		env and type(env.http) == "table" and env.http.request or nil,
+	}
+
+	for _, fn in ipairs(candidates) do
+		if type(fn) == "function" then
+			return fn
+		end
+	end
+	return nil
+end
+
+local reqFn = getHttpRequestFn()
+if not reqFn then
+	warn("[API TEST] Koi executor request() function nahi mila.")
+	return
+end
+
+local function listKeys(tbl, depth, prefix)
+	if type(tbl) ~= "table" or depth > 2 then return {} end
+	local keys = {}
+	for k, v in pairs(tbl) do
+		local fullKey = (prefix and prefix ~= "") and (prefix .. "." .. tostring(k)) or tostring(k)
+		table.insert(keys, fullKey .. ":" .. type(v))
+		if type(v) == "table" and depth < 2 then
+			for _, sub in ipairs(listKeys(v, depth + 1, fullKey)) do
+				table.insert(keys, sub)
+			end
+		end
+	end
+	return keys
+end
+
+local function inspectJikan(decoded)
+	if type(decoded) ~= "table" then return false, "JSON table nahi mila" end
+	local entry = nil
+	if type(decoded.data) == "table" then
+		entry = decoded.data[1] or decoded.data
+	else
+		entry = decoded
+	end
+	if type(entry) ~= "table" then
+		return false, "Character data object nahi mila"
+	end
+
+	local charName = tostring(entry.name or entry.title or "")
+	local aboutTxt = tostring(entry.about or entry.synopsis or "")
+	local imgUrl = ""
+
+	if type(entry.images) == "table" then
+		if type(entry.images.jpg) == "table" then
+			imgUrl = tostring(entry.images.jpg.image_url or entry.images.jpg.small_image_url or "")
+		elseif type(entry.images.webp) == "table" then
+			imgUrl = tostring(entry.images.webp.image_url or "")
+		end
+	end
+	if imgUrl == "" then
+		imgUrl = tostring(entry.image_url or entry.image or "")
+	end
+
+	print("  -> Character Name :", charName ~= "" and charName or "[missing]")
+	print("  -> Image URL      :", imgUrl ~= "" and imgUrl or "[missing]")
+	print("  -> About/Title    :", aboutTxt ~= "" and aboutTxt:sub(1, 90):gsub("[\r\n]+", " ") or "[missing]")
+
+	if charName ~= "" or imgUrl ~= "" then
+		return true, "Character fields mil gaye"
+	end
+	return false, "Expected character fields missing"
+end
+
+local function inspectTruthOrDare(decoded)
+	if type(decoded) ~= "table" then return false, "JSON table nahi mila" end
+	local src = type(decoded.data) == "table" and decoded.data or decoded
+
+	local pType = tostring(src.type or src.category or "")
+	local promptText = tostring(src.prompt or src.question or src.text or src.challenge or "")
+
+	print("  -> Type / Category:", pType ~= "" and pType or "[missing]")
+	print("  -> Prompt / Text  :", promptText ~= "" and promptText:sub(1, 120):gsub("[\r\n]+", " ") or "[missing]")
+
+	if promptText ~= "" then
+		return true, "Prompt text mil gaya"
+	end
+	return false, "Prompt/question/text field missing"
+end
+
+local function runSingleTest(apiCfg, inspectorFn)
+	print("--------------------------------------------------")
+	print("[TEST START] " .. tostring(apiCfg.Name))
+	print("  URL  : " .. tostring(apiCfg.Url))
+	print("  Host : " .. tostring(apiCfg.Host))
+
+	local okReq, res = pcall(reqFn, {
+		Url = apiCfg.Url,
+		Method = "GET",
+		Headers = {
+			["x-rapidapi-host"] = apiCfg.Host,
+			["x-rapidapi-key"] = RAPID_KEY,
+			["Accept"] = "application/json",
+		},
+	})
+
+	if not okReq or type(res) ~= "table" then
+		warn("[FAIL] " .. apiCfg.Name .. " -> request() pcall failed: " .. tostring(res))
+		return false, "Request failed"
+	end
+
+	local status = tonumber(res.StatusCode or res.status_code or res.Status or 0) or 0
+	local body = tostring(res.Body or res.body or "")
+	print(string.format("  StatusCode: %d | Body Len: %d", status, #body))
+	print("  Raw Preview: " .. body:sub(1, 220):gsub("[\r\n]+", " "))
+
+	if status ~= 200 then
+		warn(string.format("[FAIL] %s -> HTTP %d", apiCfg.Name, status))
+		return false, "HTTP " .. tostring(status)
+	end
+
+	local okJson, decoded = pcall(function()
+		return HttpService:JSONDecode(body)
+	end)
+	if not okJson or type(decoded) ~= "table" then
+		warn("[FAIL] " .. apiCfg.Name .. " -> JSONDecode error: " .. tostring(decoded))
+		return false, "JSON decode failed"
+	end
+
+	local keys = listKeys(decoded, 1, "")
+	print("  Decoded Keys: " .. table.concat(keys, ", "):sub(1, 220))
+
+	local okFields, detail = inspectorFn(decoded)
+	if okFields then
+		print("[PASS] " .. apiCfg.Name .. " -> " .. tostring(detail))
+		return true, detail
+	else
+		warn("[FAIL] " .. apiCfg.Name .. " -> " .. tostring(detail))
+		return false, detail
+	end
+end
+
+print("==================================================")
+print("STARTING RAPIDAPI LIVE TEST SUITE...")
+print("==================================================")
+
+local passJikan, infoJikan = runSingleTest(CONFIG.Jikan, inspectJikan)
+task.wait(1)
+local passTod, infoTod = runSingleTest(CONFIG.TruthOrDare, inspectTruthOrDare)
+
+print("==================================================")
+print("TEST SUMMARY:")
+print("  1. Jikan API       : " .. (passJikan and "PASS" or "FAIL") .. " (" .. tostring(infoJikan) .. ")")
+print("  2. Truth Or Dare   : " .. (passTod and "PASS" or "FAIL") .. " (" .. tostring(infoTod) .. ")")
+print("==================================================")
