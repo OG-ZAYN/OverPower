@@ -1,0 +1,27 @@
+local Http = game:GetService("HttpService")
+local lp = game:GetService("Players").LocalPlayer
+local url = "https://maybe-c8f31-ugswub-swnnkwn-wj-default-rtdb.asia-southeast1.firebasedatabase.app/ZAYN_V100_PRESENCE/" .. tostring(lp.UserId) .. ".json"
+local req = request or http_request or (syn and syn.request) or (http and http.request) or (fluxus and fluxus.request) or (getgenv and getgenv().request)
+local exec = (identifyexecutor and select(2, pcall(identifyexecutor))) or "Unknown"
+
+local okG, gBody = pcall(function() return game:HttpGet(url) end)
+local body = Http:JSONEncode({ uid = tostring(lp.UserId), username = lp.Name, displayName = lp.DisplayName, online = true, lastSeen = math.floor(workspace:GetServerTimeNow()), jobId = tostring(game.JobId) })
+
+local function tryReq(m, hdrs)
+	if type(req) ~= "function" then return "NO_REQ_FN" end
+	local ok, r = pcall(req, { Url = url, Method = m, Headers = hdrs, Body = body })
+	if not ok then return "ERR:" .. tostring(r):sub(1, 50) end
+	if type(r) ~= "table" then return "NOT_TBL:" .. tostring(r) end
+	return "HTTP " .. tostring(r.StatusCode or r.Status or r.status_code or 0) .. " | " .. tostring(r.Body or r.body or ""):sub(1, 60)
+end
+
+local out = table.concat({
+	"Exec: " .. tostring(exec),
+	"HttpGet: " .. (okG and ("OK (" .. #tostring(gBody) .. "b)") or ("FAIL:" .. tostring(gBody):sub(1, 50))),
+	"PUT: " .. tryReq("PUT", { ["Content-Type"] = "application/json" }),
+	"POST-OV: " .. tryReq("POST", { ["Content-Type"] = "application/json", ["X-HTTP-Method-Override"] = "PUT" }),
+	"PATCH: " .. tryReq("PATCH", { ["Content-Type"] = "application/json" }),
+}, "\n")
+
+print(out)
+if setclipboard then pcall(setclipboard, out) end
